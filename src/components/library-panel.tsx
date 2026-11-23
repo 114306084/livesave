@@ -1,0 +1,247 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { DraftEditor } from "./review-panel";
+import type { BrowserSupabase } from "./workspace";
+
+type Group = { id: string; name: string; preset_key?: string | null };
+type CardListItem = { id: string; title: string; summary: string };
+
+const pageSize = 25;
+
+export function LibraryPanel({ client, userId, revision }: {
+  client: BrowserSupabase;
+  userId: string;
+  revision: number;
+}) {
+  const [cards, setCards] = useState<CardListItem[]>([]);
+  const [categories, setCategories] = useState<Group[]>([]);
+  const [collections, setCollections] = useState<Group[]>([]);
+  const [memberships, setMemberships] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [cardId, setCardId] = useState<string | null>(null);
+  const [keyword, setKeyword] = useState("");
+  const [category, setCategory] = useState("");
+  const [collection, setCollection] = useState("");
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    async function read() {
+      try {
+        const [categoryResult, collectionResult] = await Promise.all([
+          client.from("categories").select("id,name,preset_key").order("name").abortSignal(abort.signal),
+          client.from("collections").select("id,name").order("name").abortSignal(abort.signal),
+        ]);
+        if (categoryResult.error || collectionResult.error) throw new Error();
+        if (abort.signal.aborted) return;
+        setCategories(categoryResult.data);
+        setCollections(collectionResult.data);
+      } catch {
+        if (!abort.signal.aborted) setError("無法載入分類與集合。");
+      }
+    }
+    void read();
+    return () => abort.abort();
+  }, [client, refresh]);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const selection = collection ? "id,title,summary,card_collections!inner(collection_id)" : "id,title,summary";
+        let query = client.from("cards").select(selection).eq("state", "confirmed");
+        if (category) query = query.eq("category_id", category);
+        if (collection) query = query.eq("card_collections.collection_id", collection);
+        if (keyword.trim()) query = query.ilike("search_text", `%${keyword.trim().replace(/[\\%_]/g, "\\$&")}%`);
+        const start = page * pageSize;
+        const result = await query.order("created_at", { ascending: false }).order("id")
+          .range(start, start + pageSize).abortSignal(abort.signal).overrideTypes<CardListItem[], { merge: false }>();
+        if (result.error) throw result.error;
+        if (abort.signal.aborted) return;
+        setHasMore(result.data.length > pageSize);
+        setCards(result.data.slice(0, pageSize));
+        setSelected([]);
+      } catch {
+        if (!abort.signal.aborted) setError("無法搜尋收藏。");
+      } finally {
+        if (!abort.signal.aborted) setLoading(false);
+      }
+    }, 200);
+    return () => { clearTimeout(timer); abort.abort(); };
+  }, [client, keyword, category, collection, page, refresh, revision]);
+
+  useEffect(() => {
+    if (!cardId) return;
+    const abort = new AbortController();
+    void client.from("card_collections").select("collection_id").eq("card_id", cardId)
+      .abortSignal(abort.signal).then(({ data, error }) => {
+        if (abort.signal.aborted) return;
+        if (error) setError("無法載入這張卡片的集合。");
+        else setMemberships(data.map(({ collection_id }) => collection_id));
+      });
+    return () => abort.abort();
+  }, [client, cardId, refresh]);
+
+  async function mutate(message: string, change: () => PromiseLike<{ error: unknown }>) {
+    setBusy(true);
+    setError("");
+    setSaved("");
+    try {
+      const result = await change();
+      if (result.error) throw result.error;
+      setSaved(message);
+      setRefresh((current) => current + 1);
+      return true;
+    } catch {
+      setError("無法完成操作。請確認名稱沒有重複，刪除前先移出該類別的卡片。");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveGroup(event: FormEvent<HTMLFormElement>, table: "categories" | "collections") {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const id = String(fields.get("id") ?? "");
+    const name = String(fields.get("name") ?? "").trim();
+    const deleting = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "delete";
+    if (deleting ? !id : !name) return;
+    if (deleting && !window.confirm("確定刪除這個項目？")) return;
+    const changed = await mutate(deleting ? "已刪除。" : "已儲存。", () => {
+      const target = client.from(table);
+      if (deleting) return target.delete().eq("id", id);
+      return id ? target.update({ name }).eq("id", id) : target.insert({ user_id: userId, name });
+    });
+    if (changed) {
+      form.reset();
+      if (deleting && id === category) setCategory("");
+      if (deleting && id === collection) setCollection("");
+    }
+  }
+
+  return (
+    <section className="panel" aria-labelledby="library-heading">
+      <h2 className="text-xl font-semibold" id="library-heading">收藏庫</h2>
+      {error && <p role="alert" className="mt-2 text-red-800">{error}</p>}
+      {saved && <p role="status" className="mt-2 text-teal-800">{saved}</p>}
+      <div className="mt-4 grid gap-3 md:grid-cols-3">
+        <label className="grid gap-1 text-sm">搜尋收藏
+          <input className="input" type="search" value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(0); }} />
+        </label>
+        <label className="grid gap-1 text-sm">類別篩選
+          <select className="input" value={category} onChange={(event) => { setCategory(event.target.value); setPage(0); }}>
+            <option value="">全部類別</option>
+            {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm">集合篩選
+          <select className="input" value={collection} onChange={(event) => { setCollection(event.target.value); setPage(0); }}>
+            <option value="">全部集合</option>
+            {collections.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="mt-3 min-h-9">
+        {loading ? <p role="status">正在讀取收藏…</p> : cards.length === 0 ? <p>沒有符合的收藏。</p> : (
+          <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200">
+            {cards.map((card) => (
+              <li key={card.id} className="flex gap-3 px-3 py-2">
+                <input
+                  type="checkbox" aria-label={`選取收藏 ${card.title}`} checked={selected.includes(card.id)}
+                  onChange={(event) => setSelected((ids) => event.target.checked ? [...ids, card.id] : ids.filter((id) => id !== card.id))}
+                />
+                <button className="flex-1 break-all text-left" aria-pressed={cardId === card.id} onClick={() => {
+                  setMemberships([]);
+                  setCardId(card.id === cardId ? null : card.id);
+                }}>
+                  <span className="block font-medium">{card.title}</span>
+                  {card.summary && <span className="text-sm text-stone-600">{card.summary}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {(page > 0 || hasMore) && <div className="mt-2 flex gap-2">
+        <button className="button-secondary" disabled={!page || loading} onClick={() => setPage(page - 1)}>上一頁</button>
+        <button className="button-secondary" disabled={!hasMore || loading} onClick={() => setPage(page + 1)}>下一頁</button>
+      </div>}
+      {selected.length > 0 && (
+        <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={(event) => {
+          event.preventDefault();
+          const choice = String(new FormData(event.currentTarget).get("category"));
+          void mutate("已重新分類。", () => client.from("cards").update({ category_id: choice }).in("id", selected).eq("state", "confirmed"));
+        }}>
+          <label className="grid gap-1 text-sm">選取卡片的新類別
+            <select required name="category" className="input" defaultValue="">
+              <option value="">選擇類別</option>
+              {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+          <button type="submit" className="button-primary" disabled={busy}>批次改類別</button>
+        </form>
+      )}
+      {cardId && (
+        <>
+          <DraftEditor key={cardId} client={client} id={cardId} state="confirmed" onSaved={() => {
+            setSaved("已儲存卡片。");
+            setRefresh((current) => current + 1);
+          }} />
+          <fieldset className="mt-4 flex flex-wrap gap-4" disabled={busy}>
+            <legend className="font-medium">卡片集合</legend>
+            {collections.map(({ id, name }) => <label className="flex items-center gap-2" key={id}>
+              <input type="checkbox" checked={memberships.includes(id)} onChange={(event) => {
+                const checked = event.target.checked;
+                void mutate("已更新集合。", () => checked
+                  ? client.from("card_collections").insert({ user_id: userId, card_id: cardId, collection_id: id })
+                  : client.from("card_collections").delete().eq("card_id", cardId).eq("collection_id", id));
+              }} />{name}
+            </label>)}
+          </fieldset>
+          <button className="button-secondary mt-4" disabled={busy} onClick={async () => {
+            if (!window.confirm("確定刪除此卡片？原始截圖會保留。")) return;
+            if (await mutate("已刪除卡片。", () => client.from("cards").delete().eq("id", cardId).eq("state", "confirmed"))) setCardId(null);
+          }}>刪除卡片</button>
+        </>
+      )}
+      <div className="mt-5 grid gap-4 border-t border-stone-200 pt-4 md:grid-cols-2">
+        <GroupForm label="自訂類別" groups={categories.filter((group) => !group.preset_key)} busy={busy}
+          onSubmit={(event) => void saveGroup(event, "categories")} />
+        <GroupForm label="收藏集合" groups={collections} busy={busy} onSubmit={(event) => void saveGroup(event, "collections")} />
+      </div>
+    </section>
+  );
+}
+
+function GroupForm({ label, groups, busy, onSubmit }: {
+  label: string;
+  groups: Group[];
+  busy: boolean;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  return (
+    <form className="grid gap-2" onSubmit={onSubmit}>
+      <label className="grid gap-1 text-sm">{label}
+        <select name="id" className="input" defaultValue="">
+          <option value="">新增</option>
+          {groups.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        </select>
+      </label>
+      <label className="grid gap-1 text-sm">{label}名稱
+        <input className="input" name="name" maxLength={80} />
+      </label>
+      <div className="flex gap-2">
+        <button className="button-secondary" type="submit" value="save" disabled={busy}>儲存{label}</button>
+        <button className="button-secondary" type="submit" value="delete" disabled={busy}>刪除{label}</button>
+      </div>
+    </form>
+  );
+}

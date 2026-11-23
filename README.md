@@ -16,3 +16,11 @@ npm run dev
 需要 Supabase 整合時，使用 Supabase CLI 和 Docker 在本機執行 `supabase start`，再依 CLI 資訊填寫由 `.env.example` 複製的 `.env.local`。遠端 Migration、外部專案設定與正式部署依 TASKS.md 的授權流程進行。分析金鑰與 worker 密鑰只存放伺服器或部署環境。骨架啟動與自動測試無須外部帳號。
 
 產品範圍、架構、協作與驗收見 [產品規格](PRODUCT_SPEC.md)、[架構](ARCHITECTURE.md)、[任務](TASKS.md)、[技術決策](DECISIONS.md)、[驗收](QA.md) 與 [代理協作](AGENTS.md)。
+
+## 免費分析 worker
+
+用 Google AI Studio 的獨立 Free Tier 專案。確認專案未連結 Cloud Billing、可用 `gemini-3.5-flash-lite`，再把金鑰加到伺服器環境的 `GEMINI_API_KEY`。確認後設定 `GEMINI_FREE_PROJECT_CONFIRMED=true` 與隨機 `WORKER_SECRET`。Google Free Tier 可使用輸入與輸出改善產品，測試只傳送允許分享的圖片。[Gemini 定價](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite) · [模型規格](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite)
+
+啟動 Web 後，在另一個終端執行 `npm run worker:local`。設定自訂本機端口時，以 `LIVESAVE_WORKER_URL` 指定完整的 localhost worker URL。每輪最多分析一張，配額不足會暫停整個分析佇列，恢復後繼續領取。瀏覽器仍可上傳及編輯既有收藏。正式環境可由獲准的排程呼叫 `POST /api/worker/analysis`，以 `Authorization: Bearer …` 傳送同一密鑰。
+
+隔離 Supabase CI 使用生成圖片驗證真實登入、私人儲存與瀏覽器操作。測試用結構化輸入經正式 SQL worker 交易建立草稿，Gemini 呼叫需另以已確認的 Free Tier 專案驗證。

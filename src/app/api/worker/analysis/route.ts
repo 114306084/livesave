@@ -1,0 +1,31 @@
+import { timingSafeEqual } from "node:crypto";
+import { GeminiFreeProvider } from "@/server/ai/gemini";
+import { runAnalysisWorker } from "@/server/analysis-worker";
+
+export const runtime = "nodejs";
+export const maxDuration = 75;
+
+export async function POST(request: Request) {
+  const headers = { "Cache-Control": "no-store" };
+  const expected = Buffer.from(`Bearer ${process.env.WORKER_SECRET ?? ""}`);
+  const received = Buffer.from(request.headers.get("authorization") ?? "");
+  if (!process.env.WORKER_SECRET || received.length !== expected.length || !timingSafeEqual(received, expected)) {
+    return Response.json({ status: "unauthorized" }, { status: 401, headers });
+  }
+
+  const { GEMINI_API_KEY, GEMINI_FREE_PROJECT_CONFIRMED, SUPABASE_SERVICE_ROLE_KEY, NEXT_PUBLIC_SUPABASE_URL } = process.env;
+  if (GEMINI_FREE_PROJECT_CONFIRMED !== "true" || !GEMINI_API_KEY || !SUPABASE_SERVICE_ROLE_KEY || !NEXT_PUBLIC_SUPABASE_URL) {
+    return Response.json({ status: "disabled" }, { status: 503, headers });
+  }
+
+  const configuredInterval = Number(process.env.GEMINI_MIN_INTERVAL_SECONDS ?? "15");
+  const minimumInterval = Number.isInteger(configuredInterval) ? Math.min(3600, Math.max(10, configuredInterval)) : 15;
+  try {
+    const status = await runAnalysisWorker({
+      url: NEXT_PUBLIC_SUPABASE_URL, serviceKey: SUPABASE_SERVICE_ROLE_KEY, minimumInterval,
+    }, new GeminiFreeProvider(GEMINI_API_KEY));
+    return Response.json({ status }, { headers });
+  } catch {
+    return Response.json({ status: "unavailable" }, { status: 503, headers });
+  }
+}
