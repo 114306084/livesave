@@ -5,7 +5,7 @@
 1. `npm ci`，執行 `npm run dev` 並開首頁，確認出現 LiveSave 與繁中語系。
 2. 依序執行 `npm run lint`、`npm run typecheck`、`npm test`、`npm run build`。
 3. 安裝 Playwright Chromium 後執行 `npm run test:e2e`。以 production build 驗證首頁。
-4. Vitest 會在 PGlite 套用兩份正式 SQL。平台 shim 只提供 Supabase 管理的 JWT 與 Storage 介面，測得的是 PostgreSQL 實際 RLS 與約束。
+4. Vitest 會在 PGlite 套用正式 Migration。平台 shim 只提供 Supabase 管理的 JWT 與 Storage 介面，測得的是 PostgreSQL 實際 RLS 與約束。
 
 ## 完整 Supabase 與 Sprint 1
 
@@ -33,3 +33,20 @@
 | 403 | 檢查 AI Studio 專案資格、帳號限制、金鑰權限及 Free Tier 狀態。 |
 | 404 | 檢查模型 ID、API 版本與專案可用性。 |
 | 429 | 佇列依 Retry-After 或預設退避暫停。等配額恢復後再驗收。 |
+
+## Sprint 3 七類截圖評測
+
+21 張公開網頁的真實 Chromium 截圖，每類三張。以現有 provider、原有 Schema 和已確認免費的專案測量。資料集只涵蓋公開英文百科的典型例子，類別由人工指定。某些百科頁在真實使用中有多種合理用途，例如商品百科不一定代表購買意圖。讀者應以這個樣本的實測結果評估。
+
+| 指標 | 實測 |
+| --- | --- |
+| 服務成功率 | 16／21（76.2%），5 筆 HTTP 503 |
+| 分類正確 | 有效回覆 14／16（87.5%），全樣本 14／21（66.7%） |
+| 重要欄位正確 | 有效回覆 10／16（62.5%），全樣本 10／21（47.6%） |
+| 重要欄位缺漏 | 有效回覆 2／16（12.5%），將服務失敗視為無欄位時 7／21（33.3%） |
+| 無值檢查 | 有有效回覆且標註的 2 筆皆回傳 null |
+| 模型請求延遲 | 成功請求 P50 7.519 秒，P95 11.593 秒 |
+
+重要欄位以一個事前標註的可見值判分，忽略大小寫、標點及空白。其他同義翻譯仍可能被計為不符。延遲含 HTTP 和結構驗證，不含截圖、排隊及資料庫。版本化證據只保留雜湊、分類、布林檢查和去敏 HTTP 結果。圖檔放在 Repository 之外。
+
+重跑時在已確認未連結帳單的環境設定 `LIVESAVE_VERIFY_GEMINI_BENCHMARK=1`、`LIVESAVE_BENCHMARK_OUTPUT`（Repository 之外的絕對目錄）及 Chromium 路徑，再執行 `node --env-file=.env.local node_modules/vitest/vitest.mjs run tests/gemini-benchmark.test.ts`。程式每次請求至少間隔 15 秒，遇 429 停止。若從同一輸出目錄重跑尚未完成的案例，使用 `LIVESAVE_BENCHMARK_RESUME=1`，程式會比對圖片與 Schema 雜湊並保留既有結果。
