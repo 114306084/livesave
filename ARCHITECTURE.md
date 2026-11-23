@@ -39,3 +39,9 @@ Next.js App Router 在 Vercel 提供頁面與短時間 API。Supabase Auth 管�
 完成真實 Gemini 驗收後，優先在已核准的 Supabase Free 專案以 Cron 每分鐘觸發一次，透過 pg_net POST 到既有 HTTPS worker。網址和 worker Bearer 密鑰分開存於 Vault。沿用資料庫單一有效租約、最短請求間隔、90 秒租約、配額冷卻與 fenced completion，避免重疊觸發重複消耗配額。平台配額與使用資格應先核對，停用時保留待處理項目。[Supabase Cron](https://supabase.com/docs/guides/cron) · [Vault 與 pg_net 排程](https://supabase.com/docs/guides/functions/schedule-functions)
 
 服務及配額可用時，每分鐘觸發的首件通常在下一個 tick 被領取，單工 worker 有 50 筆待辦時約需 50 個 tick。退避、冷啟動、網路失敗或免費服務休眠會增加延遲。Vercel Hobby 原生 Cron 為每日觸發且精度為一小時，可作為接受隔日處理的備案，需符合 Hobby 使用資格。[Vercel Cron 方案限制](https://vercel.com/docs/cron-jobs/usage-and-pricing)
+
+## Sprint 3 相關截圖
+
+使用現有 AI 結果中的分類專屬名稱建立精確配對，例如餐廳、景點或商品名稱。多義或缺少穩定識別欄位的結果不自動提議。配對處理只在同一帳號、同類別內執行，沿用原擷取結果，沒有新增 Gemini 呼叫。
+
+接受後建立一張合併草稿並隱藏兩張原卡。圖片與集合以聯集加入，逐欄保存來源卡、圖片及原值。不同且非空的值留空待審。拒絕保留原卡與拒絕記錄。拆分恢復原卡、封存合併卡，並保留歷史欄位來源。已接受的來源卡及合併卡由關聯保護，避免破壞可拆分的歷史。

@@ -55,7 +55,7 @@ export function LibraryPanel({ client, userId, revision }: {
       setLoading(true);
       try {
         const selection = collection ? "id,title,summary,card_collections!inner(collection_id)" : "id,title,summary";
-        let query = client.from("cards").select(selection).eq("state", "confirmed");
+        let query = client.from("cards").select(selection).eq("state", "confirmed").is("merged_into_id", null).eq("merged_archive", false);
         if (category) query = query.eq("category_id", category);
         if (collection) query = query.eq("card_collections.collection_id", collection);
         if (keyword.trim()) query = query.ilike("search_text", `%${keyword.trim().replace(/[\\%_]/g, "\\$&")}%`);
@@ -178,7 +178,7 @@ export function LibraryPanel({ client, userId, revision }: {
         <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={(event) => {
           event.preventDefault();
           const choice = String(new FormData(event.currentTarget).get("category"));
-          void mutate("已重新分類。", () => client.from("cards").update({ category_id: choice }).in("id", selected).eq("state", "confirmed"));
+          void mutate("已重新分類。", () => client.from("cards").update({ category_id: choice }).in("id", selected).eq("state", "confirmed").is("merged_into_id", null).eq("merged_archive", false));
         }}>
           <label className="grid gap-1 text-sm">選取卡片的新類別
             <select required name="category" className="input" defaultValue="">
@@ -211,7 +211,7 @@ export function LibraryPanel({ client, userId, revision }: {
           </fieldset>
           <button className="button-secondary mt-4" disabled={busy} onClick={async () => {
             if (!window.confirm("確定刪除此卡片？原始截圖會保留。")) return;
-            if (await mutate("已刪除卡片。", () => client.from("cards").delete().eq("id", cardId).eq("state", "confirmed"))) setCardId(null);
+            if (await mutate("已刪除卡片。", () => client.from("cards").delete().eq("id", cardId).eq("state", "confirmed").is("merged_into_id", null).eq("merged_archive", false))) setCardId(null);
           }}>刪除卡片</button>
         </>
       )}
