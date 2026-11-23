@@ -30,3 +30,25 @@ GitHub 遠端需確認帳號或組織、repo 名稱及可見性並恢復登入�
 - 凍結上傳確認與封存的回應、錯誤及競態語意。定義重複項如何顯示既有來源的分析進度與授權預覽。
 - 定義批次重分類和合併 payload。合併保留原卡或另存永久沿革，避免刪卡連帶移除決策紀錄。
 - 先對完整 Supabase 跑兩帳號與匿名的 JWT、簽名 Storage 和 worker RPC 權限驗證，再接 30／50 張批次及雙 worker 測試。
+
+## Sprint 1 執行狀態
+
+| 工作 | 狀態與驗證 |
+| --- | --- |
+| Sprint 0 遠端同步 | `origin/main` 已核對為 `40967222184018addaf8cddfd8585ac884cab6e8`。本機 Vitest 13 項、Playwright 1 項通過。遠端 [Actions](https://github.com/114306084/livesave/actions/runs/45125744468) 全數通過。 |
+| Sprint 1 共用契約 | 以 imports.ts、第三份 Migration 與 ARCHITECTURE.md 的 Sprint 1 契約為準。初始基準 `c62f34c`，三個代理已從同一基準開始。[契約 PR](https://github.com/114306084/livesave/pull/1)。 |
+| A 前端 | `8a5dcba` 實作 Supabase 登入、批次簽名上傳、逐張進度、草稿編輯與確認。Lint、型別檢查、13 項 Vitest、production build 和 Chromium 首頁檢查通過。[前端草稿 PR](https://github.com/114306084/livesave/pull/4)。 |
+| B 後端／AI | `11fd01d`，遠端分支 `be37961`，已實作六個登入限定的匯入 API、實際圖檔解碼、去重、進度與交易封存。Lint、型別檢查、13 項 Vitest、production build 與 PGlite RPC 驗證通過。[後端草稿 PR](https://github.com/114306084/livesave/pull/3)。 |
+| C 測試整合 | `eaaf79a` 新增 30／50 項、重複來源與跨帳號隔離測試，標準 GitHub CI 已通過。[整合 PR](https://github.com/114306084/livesave/pull/2) · [標準 CI](https://github.com/114306084/livesave/actions/runs/45126236484)。 |
+| 真實 Supabase | GitHub Actions 已用隔離的 Supabase 服務驗證 migrations、兩個實際 JWT、匿名與跨帳號隔離、簽名上傳及原圖下載。[Supabase CI](https://github.com/114306084/livesave/actions/runs/45126236566)。 |
+| AI 與部署 | 真實 AI 驗收需要獲准的專案金鑰和模型。正式部署另待批准。 |
+
+三個分支的變更在隔離工作目錄合併驗證，lint、typecheck、16 項 Vitest、production build、Chromium 首頁檢查全部通過。需實際 Supabase 的 Vitest 在這次本機合併檢查跳過，已在上方專用 CI 通過。
+
+### 尚未完成與下一步
+
+- **下一個可執行任務** 在隔離 Supabase 將三支合併測試，驗證瀏覽器登入、批次上傳 API 及進度回報，並新增真實服務上的並行去重與重送驗收。
+- **接續功能** 完成排程 AI worker、租約內的草稿與來源原子寫入、暫存清理，以及審核後的收藏庫搜尋、類別／集合管理和合併建議。現有資料庫及平台測試未涵蓋完整瀏覽器到 AI 流程。
+- **需要使用者操作** GitHub 已可用。若要驗證真實模型，需批准測試用 AI 專案、模型與付費額度，並由受控環境注入金鑰。正式部署另行批准。
+
+跨分支契約異動先更新共用基準。三支功能 PR 以 `sprint1/contracts` 為比較基準，留在各自的分支待審查。

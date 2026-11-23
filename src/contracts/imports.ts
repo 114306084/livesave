@@ -13,5 +13,32 @@ export type ImportItemProgress = ImportItem & {
   state: JobState;
   errorCode: JobErrorCode | null;
   imageId: string | null;
+  analysis: CanonicalAnalysis | null;
 };
 export type ImportProgress = { state: BatchState; items: ImportItemProgress[] };
+
+export type ImportApiErrorCode =
+  | "unauthenticated"
+  | "invalid_request"
+  | "not_found"
+  | "batch_sealed"
+  | "uploads_pending"
+  | "upload_missing"
+  | "temporary_failure";
+
+export type ImportApiError = { error: { code: ImportApiErrorCode } };
+
+export type CompleteUploadResponse = ImportItemProgress;
+export type SealImportResponse = ImportProgress;
+
+export type CanonicalAnalysis = {
+  jobId: string;
+  state: Extract<JobState, "queued" | "running" | "retry_wait" | "succeeded" | "failed">;
+  errorCode: JobErrorCode | null;
+  draftId: string | null;
+};
+
+export function importUrl(batchId: string, itemIndex?: number) {
+  const batch = `/api/imports/${encodeURIComponent(batchId)}`;
+  return itemIndex === undefined ? batch : `${batch}/items/${itemIndex}`;
+}

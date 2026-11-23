@@ -23,3 +23,13 @@ Next.js App Router 在 Vercel 提供頁面與短時間 API。Supabase Auth 管�
 ## 服務邊界
 
 前端資料只用登入身分讀取。匯入、分析工作、來源連結與合併建議寫入由驗證過的伺服器處理。任何服務角色呼叫須先取得可信的使用者 ID，再用所有者條件查詢。分享連結、服務金鑰與圖片 OCR 原文不得進通用日誌。AI 回應視為不可信資料，文字需安全呈現，外連須檢查協定，禁止自動開啟。保留來源圖供人工確認，JSON Schema 本身只提供結構驗證。
+
+## Sprint 1 匯入契約
+
+`src/contracts/imports.ts` 定義 wire types。匯入端點一律要求登入並限定帳號。錯誤使用 `{error:{code}}`，未登入 401、格式錯誤 400、資源不可見 404、封存或待上傳衝突 409、暫時性失敗 503。
+
+暫存 bucket 為 `screenshot-staging`，路徑為 `<user-id>/<job-id>`。只有後端可以核發暫存上傳 token。正式 bucket 為 `screenshots`。上傳確認端點為 `POST /api/imports/:id/items/:index/complete`，無 request body，回傳 `CompleteUploadResponse`。缺暫存物件回傳 `upload_missing`，已確認項目重送回傳目前結果。若檔案在驗證時明確無效，項目寫為 failed 並回傳項目狀態。
+
+`POST /api/imports/:id/seal` 回傳 `SealImportResponse`，無 request body。若仍有 awaiting_upload，回傳 `uploads_pending`。客戶端可先呼叫 `POST /api/imports/:id/items/:index/abandon` 將上傳失敗項轉為終態，回應同 complete。封存和項目狀態異動由伺服器在同一批次鎖下進行，已封存的批次可安全重送 seal。可另以排程關閉逾時的暫存項目。
+
+工作項目的 `analysis` 顯示其原圖的有效分析狀態及可用 draftId。duplicate 保留項目狀態，並從同帳號同 imageId 的 canonical 工作讀取分析進度。使用者以登入身分取得原圖預覽，Storage 路徑屬於原圖列。
