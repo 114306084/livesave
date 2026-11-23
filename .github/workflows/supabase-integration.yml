@@ -5,6 +5,8 @@ on:
     paths:
       - 'supabase/**'
       - 'tests/supabase-local.test.ts'
+      - 'tests/e2e/supabase-flow.spec.ts'
+      - 'src/**'
       - 'package-lock.json'
       - '.github/workflows/supabase-integration.yml'
   push:
@@ -12,6 +14,8 @@ on:
     paths:
       - 'supabase/**'
       - 'tests/supabase-local.test.ts'
+      - 'tests/e2e/supabase-flow.spec.ts'
+      - 'src/**'
       - 'package-lock.json'
       - '.github/workflows/supabase-integration.yml'
 
@@ -34,7 +38,8 @@ jobs:
           version: 3.2.0
       - name: Start isolated Supabase
         run: supabase start >/dev/null
-      - name: Verify Auth, Storage, and RLS
+      - run: npx playwright install --with-deps chromium
+      - name: Verify Supabase policies and browser workflow
         env:
           LIVESAVE_VERIFY_LOCAL_SUPABASE: '1'
         run: |
@@ -43,14 +48,21 @@ jobs:
             import { spawnSync } from "node:child_process";
             import { parseEnv } from "node:util";
             const local = parseEnv(readFileSync(0, "utf8"));
-            const result = spawnSync("npm", ["test", "--", "tests/supabase-local.test.ts"], {
-              stdio: "inherit",
-              env: {
-                ...process.env,
-                LIVESAVE_TEST_SUPABASE_URL: local.API_URL,
-                LIVESAVE_TEST_SUPABASE_PUBLISHABLE_KEY: local.PUBLISHABLE_KEY || local.ANON_KEY,
-                LIVESAVE_TEST_SUPABASE_SERVICE_ROLE_KEY: local.SERVICE_ROLE_KEY || local.SECRET_KEY,
-              },
-            });
-            process.exit(result.status ?? 1);
+            const env = {
+              ...process.env,
+              LIVESAVE_TEST_SUPABASE_URL: local.API_URL,
+              LIVESAVE_TEST_SUPABASE_PUBLISHABLE_KEY: local.PUBLISHABLE_KEY || local.ANON_KEY,
+              LIVESAVE_TEST_SUPABASE_SERVICE_ROLE_KEY: local.SERVICE_ROLE_KEY || local.SECRET_KEY,
+              NEXT_PUBLIC_SUPABASE_URL: local.API_URL,
+              NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: local.PUBLISHABLE_KEY || local.ANON_KEY,
+              SUPABASE_SERVICE_ROLE_KEY: local.SERVICE_ROLE_KEY || local.SECRET_KEY,
+            };
+            for (const args of [
+              ["test", "--", "tests/supabase-local.test.ts"],
+              ["run", "build"],
+              ["run", "test:e2e", "--", "tests/e2e/supabase-flow.spec.ts"],
+            ]) {
+              const result = spawnSync("npm", args, { stdio: "inherit", env });
+              if (result.status !== 0) process.exit(result.status ?? 1);
+            }
           '

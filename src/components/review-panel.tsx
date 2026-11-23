@@ -10,21 +10,22 @@ const fieldLabels: Record<string, string> = {
   product: "商品", brand: "品牌", seller: "賣家",
 };
 
+type CardState = "draft" | "confirmed";
 type DraftSummary = { id: string; title: string };
 type Category = { id: string; name: string };
 type Draft = DraftSummary & { category_id: string; summary: string; extracted_fields: Record<string, unknown> };
 type Preview = { id: string; url: string | null };
 type ReviewData = { draft: Draft; categories: Category[]; previews: Preview[] };
 
-async function loadReview(client: BrowserSupabase, id: string, signal: AbortSignal): Promise<ReviewData> {
+async function loadReview(client: BrowserSupabase, id: string, state: CardState, signal: AbortSignal): Promise<ReviewData> {
   const [cardResult, categoryResult, linkResult] = await Promise.all([
     client.from("cards").select("id, title, summary, category_id, extracted_fields")
-      .eq("id", id).eq("state", "draft").abortSignal(signal).maybeSingle().overrideTypes<Draft, { merge: false }>(),
+      .eq("id", id).eq("state", state).abortSignal(signal).maybeSingle().overrideTypes<Draft, { merge: false }>(),
     client.from("categories").select("id, name").order("name").abortSignal(signal).overrideTypes<Category[], { merge: false }>(),
     client.from("card_images").select("image_id").eq("card_id", id).abortSignal(signal).overrideTypes<{ image_id: string }[], { merge: false }>(),
   ]);
   if (cardResult.error || categoryResult.error || linkResult.error) throw new Error("無法載入草稿。");
-  if (!cardResult.data) throw new Error("草稿可能已確認或刪除。");
+  if (!cardResult.data) throw new Error("找不到這張卡片。");
   const ids = linkResult.data.map(({ image_id }) => image_id);
   const previews: Preview[] = [];
   if (ids.length) {
@@ -43,16 +44,38 @@ async function loadReview(client: BrowserSupabase, id: string, signal: AbortSign
 }
 
 export function ReviewPanel({
-  client, draftId, onReview,
+  client, draftId, onReview, onConfirm,
 }: {
   client: BrowserSupabase;
   draftId: string | null;
   onReview: (id: string | null) => void;
+  onConfirm: () => void;
 }) {
   const [drafts, setDrafts] = useState<DraftSummary[] | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [confirming, setConfirming] = useState(false);
+
+  async function confirmSelected() {
+    setConfirming(true);
+    setError("");
+    try {
+      const result = await client.from("cards").update({ state: "confirmed" })
+        .in("id", selected).eq("state", "draft").select("id");
+      if (result.error) throw result.error;
+      setNotice(`已確認 ${result.data.length} 張草稿。`);
+      setSelected([]);
+      onReview(null);
+      onConfirm();
+      setRefresh((current) => current + 1);
+    } catch {
+      setError("無法確認所選草稿。");
+    } finally {
+      setConfirming(false);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -77,7 +100,12 @@ export function ReviewPanel({
     <section aria-labelledby="review-heading" className="panel">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="review-heading" tabIndex={-1} className="text-xl font-semibold">待審草稿</h2>
-        <button className="button-secondary" onClick={() => setRefresh((current) => current + 1)}>重新整理草稿</button>
+        <div className="flex gap-2">
+          <button className="button-secondary" onClick={() => setRefresh((current) => current + 1)}>重新整理草稿</button>
+          <button className="button-primary" disabled={!selected.length || confirming} onClick={() => void confirmSelected()}>
+            確認所選草稿{selected.length ? `（${selected.length}）` : ""}
+          </button>
+        </div>
       </div>
       {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
       {notice && <p role="status" className="mt-3 text-sm text-teal-800">{notice}</p>}
@@ -86,7 +114,12 @@ export function ReviewPanel({
       {drafts && drafts.length > 0 && (
         <ul className="mt-3 max-h-52 divide-y divide-stone-200 overflow-auto rounded-lg border border-stone-200">
           {drafts.map((draft) => (
-            <li key={draft.id}>
+            <li key={draft.id} className="flex items-center pl-3">
+              <input
+                type="checkbox" aria-label={`選取草稿 ${draft.title}`}
+                checked={selected.includes(draft.id)}
+                onChange={(event) => setSelected((ids) => event.target.checked ? [...ids, draft.id] : ids.filter((id) => id !== draft.id))}
+              />
               <button
                 className="w-full break-words px-3 py-2 text-left text-sm hover:bg-teal-50 aria-pressed:bg-teal-50"
                 aria-pressed={draft.id === draftId}
@@ -106,7 +139,7 @@ export function ReviewPanel({
           onSaved={(confirmed) => {
             setRefresh((current) => current + 1);
             setNotice(confirmed ? "已確認並收藏草稿。" : "已儲存草稿。");
-            if (confirmed) onReview(null);
+            if (confirmed) { onReview(null); onConfirm(); }
           }}
         />
       )}
@@ -114,12 +147,13 @@ export function ReviewPanel({
   );
 }
 
-function DraftEditor({
-  client, id, onSaved,
+export function DraftEditor({
+  client, id, onSaved, state = "draft",
 }: {
   client: BrowserSupabase;
   id: string;
   onSaved: (confirmed: boolean) => void;
+  state?: CardState;
 }) {
   const [review, setReview] = useState<ReviewData | null>(null);
   const [failure, setFailure] = useState("");
@@ -131,7 +165,7 @@ function DraftEditor({
     const controller = new AbortController();
     async function read() {
       try {
-        const data = await loadReview(client, id, controller.signal);
+        const data = await loadReview(client, id, state, controller.signal);
         if (controller.signal.aborted) return;
         setReview((current) => current ? { ...current, previews: data.previews } : data);
         setFailure("");
@@ -143,7 +177,7 @@ function DraftEditor({
     }
     void read();
     return () => controller.abort();
-  }, [client, id, refresh]);
+  }, [client, id, refresh, state]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -167,11 +201,11 @@ function DraftEditor({
       const { data, error } = await client.from("cards").update({
         title, summary: String(form.get("summary")), category_id: String(form.get("category")),
         extracted_fields: fields, ...(confirmed ? { state: "confirmed" } : {}),
-      }).eq("id", id).eq("state", "draft").select("id").maybeSingle();
+      }).eq("id", id).eq("state", state).select("id").maybeSingle();
       if (error || !data) throw error ?? new Error("No matching draft");
       onSaved(confirmed);
     } catch {
-      setFailure("無法儲存草稿，請確認草稿仍在待審清單中。");
+      setFailure("無法儲存這張卡片，請重新整理後再試。");
     } finally {
       setSaving(false);
     }
@@ -236,8 +270,8 @@ function DraftEditor({
         ))}
         {failure && <p role="alert" className="text-sm text-red-800">{failure}</p>}
         <div className="flex flex-wrap gap-2">
-          <button type="submit" value="save" className="button-secondary" disabled={saving}>儲存草稿</button>
-          <button type="submit" value="confirm" className="button-primary" disabled={saving}>確認並收藏</button>
+          <button type="submit" value="save" className="button-secondary" disabled={saving}>{state === "draft" ? "儲存草稿" : "儲存卡片"}</button>
+          {state === "draft" && <button type="submit" value="confirm" className="button-primary" disabled={saving}>確認並收藏</button>}
         </div>
       </form>
     </div>

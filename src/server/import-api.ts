@@ -75,6 +75,10 @@ type ImportDatabase = {
         };
         Returns: TransitionResponse;
       };
+      retry_import_analysis: {
+        Args: { p_user: string; p_batch: string; p_index: number };
+        Returns: ImportApiErrorCode | null;
+      };
       seal_import_batch: {
         Args: { p_user: string; p_batch: string };
         Returns: ImportApiErrorCode | null;
@@ -121,9 +125,14 @@ export async function importRoute(
   const headers = { "Cache-Control": "private, no-store" };
   try {
     const origin = request.headers.get("origin");
+    const requestUrl = new URL(request.url);
+    // Next.js normalizes loopback URLs to localhost. Compare with the original
+    // HTTP authority so a browser opened at 127.0.0.1 remains same-origin.
+    const host = request.headers.get("host") ?? requestUrl.host;
+    const expectedOrigin = new URL(`${requestUrl.protocol}//${host}`).origin;
     if (request.method !== "GET" && (
       request.headers.get("sec-fetch-site") === "cross-site" ||
-      (origin !== null && origin !== new URL(request.url).origin)
+      (origin !== null && origin !== expectedOrigin)
     )) throw new ImportError("invalid_request");
 
     const context = await authenticateRequest();
@@ -312,6 +321,16 @@ export async function abandonUpload(context: Context, batchId: string, rawIndex:
 export async function sealImport(context: Context, batchId: string) {
   const { data, error } = await context.db.rpc("seal_import_batch", {
     p_user: context.userId, p_batch: checkedBatchId(batchId),
+  });
+  if (error) throw new ImportError("temporary_failure");
+  if (data) throw new ImportError(data);
+  return readImport(context, batchId);
+}
+
+export async function retryImportAnalysis(context: Context, batchId: string, rawIndex: string) {
+  const index = checkedItemIndex(rawIndex);
+  const { data, error } = await context.db.rpc("retry_import_analysis", {
+    p_user: context.userId, p_batch: checkedBatchId(batchId), p_index: index,
   });
   if (error) throw new ImportError("temporary_failure");
   if (data) throw new ImportError(data);

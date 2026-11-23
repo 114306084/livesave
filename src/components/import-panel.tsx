@@ -282,7 +282,7 @@ export function ImportPanel({
             <span>{progress.items.filter(({ state }) => ["succeeded", "failed", "duplicate"].includes(state)).length} / {progress.items.length} 張</span>
           </div>
           <ul className="mt-2 max-h-80 divide-y divide-stone-200 overflow-auto rounded-lg border border-stone-200">
-            {progress.items.map(({ index, state, errorCode, jobId, analysis }) => {
+            {progress.items.map(({ index, state, errorCode, jobId, analysis, imageId }) => {
               const failure = errorCode ?? analysis?.errorCode;
               const error = itemErrors[index] || (failure && errorLabels[failure]);
               const draftId = analysis?.draftId;
@@ -294,6 +294,11 @@ export function ImportPanel({
                       {stateLabels[state]}{state === "duplicate" && analysis ? ` · ${stateLabels[analysis.state]}` : ""}
                     </span>
                     {error && <span className="text-red-800">{error}</span>}
+                    {imageId && (analysis?.state ?? state) === "failed" && batchId && (
+                      <button className="button-secondary" disabled={busy} onClick={() => void perform(async (signal) => {
+                        setProgress(await post<ImportProgress>(`${importUrl(batchId, index)}/retry`, signal));
+                      })}>重試分析</button>
+                    )}
                     {draftId && <button className="button-secondary" onClick={() => onReview(draftId)}>審核草稿</button>}
                   </div>
                 </li>
