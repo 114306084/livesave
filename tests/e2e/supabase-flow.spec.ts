@@ -143,7 +143,9 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   await expect(library.getByLabel("類別篩選").locator("option", { hasText: "咖啡筆記" })).toHaveCount(1);
   await library.getByLabel("收藏集合名稱").fill("日常收藏");
   await library.getByRole("button", { name: "儲存收藏集合" }).click();
-  await library.getByRole("checkbox", { name: "日常收藏" }).check();
+  const membership = library.getByRole("checkbox", { name: "日常收藏" });
+  await membership.click();
+  await expect(membership).toBeChecked();
   await expect(library.getByRole("status").filter({ hasText: "已更新集合" })).toBeVisible();
   await library.getByLabel("集合篩選").selectOption({ label: "日常收藏" });
   await expect(library.getByRole("button", { name: /已修正的拿鐵/ })).toBeVisible();

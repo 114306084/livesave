@@ -200,9 +200,12 @@ export function LibraryPanel({ client, userId, revision }: {
             {collections.map(({ id, name }) => <label className="flex items-center gap-2" key={id}>
               <input type="checkbox" checked={memberships.includes(id)} onChange={(event) => {
                 const checked = event.target.checked;
+                const previous = memberships;
+                setMemberships(checked ? [...memberships, id] : memberships.filter((value) => value !== id));
                 void mutate("已更新集合。", () => checked
                   ? client.from("card_collections").insert({ user_id: userId, card_id: cardId, collection_id: id })
-                  : client.from("card_collections").delete().eq("card_id", cardId).eq("collection_id", id));
+                  : client.from("card_collections").delete().eq("card_id", cardId).eq("collection_id", id))
+                  .then((changed) => { if (!changed) setMemberships(previous); });
               }} />{name}
             </label>)}
           </fieldset>
