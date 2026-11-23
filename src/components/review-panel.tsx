@@ -1,0 +1,245 @@
+import Image from "next/image";
+import { useEffect, useState, type FormEvent } from "react";
+import type { BrowserSupabase } from "./workspace";
+
+const fieldLabels: Record<string, string> = {
+  course: "課程", topic: "主題", notes: "筆記", venue: "店家", dish: "餐點", address: "地址",
+  price: "價格", url: "網址", destination: "目的地", place: "地點", dateText: "日期",
+  property: "住宿名稱", checkInText: "入住日期", checkOutText: "退房日期",
+  eventName: "活動名稱", organizer: "主辦方", deadlineText: "截止日期",
+  product: "商品", brand: "品牌", seller: "賣家",
+};
+
+type DraftSummary = { id: string; title: string };
+type Category = { id: string; name: string };
+type Draft = DraftSummary & { category_id: string; summary: string; extracted_fields: Record<string, unknown> };
+type Preview = { id: string; url: string | null };
+type ReviewData = { draft: Draft; categories: Category[]; previews: Preview[] };
+
+async function loadReview(client: BrowserSupabase, id: string, signal: AbortSignal): Promise<ReviewData> {
+  const [cardResult, categoryResult, linkResult] = await Promise.all([
+    client.from("cards").select("id, title, summary, category_id, extracted_fields")
+      .eq("id", id).eq("state", "draft").abortSignal(signal).maybeSingle().overrideTypes<Draft, { merge: false }>(),
+    client.from("categories").select("id, name").order("name").abortSignal(signal).overrideTypes<Category[], { merge: false }>(),
+    client.from("card_images").select("image_id").eq("card_id", id).abortSignal(signal).overrideTypes<{ image_id: string }[], { merge: false }>(),
+  ]);
+  if (cardResult.error || categoryResult.error || linkResult.error) throw new Error("無法載入草稿。");
+  if (!cardResult.data) throw new Error("草稿可能已確認或刪除。");
+  const ids = linkResult.data.map(({ image_id }) => image_id);
+  const previews: Preview[] = [];
+  if (ids.length) {
+    const { data: images, error } = await client.from("images").select("id, object_path")
+      .in("id", ids).order("created_at").abortSignal(signal)
+      .overrideTypes<{ id: string; object_path: string }[], { merge: false }>();
+    if (error) throw new Error("無法載入來源圖片。");
+    const paths = images.map(({ object_path }) => object_path);
+    if (paths.length) {
+      const { data } = await client.storage.from("screenshots").createSignedUrls(paths, 300);
+      const urls = new Map(data?.map(({ path, signedUrl }) => [path, signedUrl]));
+      for (const image of images) previews.push({ id: image.id, url: urls.get(image.object_path) ?? null });
+    }
+  }
+  return { draft: cardResult.data, categories: categoryResult.data, previews };
+}
+
+export function ReviewPanel({
+  client, draftId, onReview,
+}: {
+  client: BrowserSupabase;
+  draftId: string | null;
+  onReview: (id: string | null) => void;
+}) {
+  const [drafts, setDrafts] = useState<DraftSummary[] | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadDrafts() {
+      try {
+        const { data, error } = await client.from("cards").select("id, title").eq("state", "draft")
+          .order("created_at", { ascending: false }).limit(100).abortSignal(controller.signal)
+          .overrideTypes<DraftSummary[], { merge: false }>();
+        if (controller.signal.aborted) return;
+        if (error) throw error;
+        setDrafts(data);
+        setError("");
+      } catch {
+        if (!controller.signal.aborted) setError("無法取得待審草稿，請重新整理。");
+      }
+    }
+    void loadDrafts();
+    return () => controller.abort();
+  }, [client, refresh]);
+
+  return (
+    <section aria-labelledby="review-heading" className="panel">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="review-heading" tabIndex={-1} className="text-xl font-semibold">待審草稿</h2>
+        <button className="button-secondary" onClick={() => setRefresh((current) => current + 1)}>重新整理草稿</button>
+      </div>
+      {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
+      {notice && <p role="status" className="mt-3 text-sm text-teal-800">{notice}</p>}
+      {!drafts && !error && <p role="status" className="mt-3 text-sm text-stone-600">正在讀取草稿…</p>}
+      {drafts?.length === 0 && <p className="mt-3 text-sm text-stone-600">目前沒有待審草稿。</p>}
+      {drafts && drafts.length > 0 && (
+        <ul className="mt-3 max-h-52 divide-y divide-stone-200 overflow-auto rounded-lg border border-stone-200">
+          {drafts.map((draft) => (
+            <li key={draft.id}>
+              <button
+                className="w-full break-words px-3 py-2 text-left text-sm hover:bg-teal-50 aria-pressed:bg-teal-50"
+                aria-pressed={draft.id === draftId}
+                onClick={() => { setNotice(""); onReview(draft.id); }}
+              >
+                {draft.title}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {draftId && (
+        <DraftEditor
+          key={draftId}
+          client={client}
+          id={draftId}
+          onSaved={(confirmed) => {
+            setRefresh((current) => current + 1);
+            setNotice(confirmed ? "已確認並收藏草稿。" : "已儲存草稿。");
+            if (confirmed) onReview(null);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function DraftEditor({
+  client, id, onSaved,
+}: {
+  client: BrowserSupabase;
+  id: string;
+  onSaved: (confirmed: boolean) => void;
+}) {
+  const [review, setReview] = useState<ReviewData | null>(null);
+  const [failure, setFailure] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function read() {
+      try {
+        const data = await loadReview(client, id, controller.signal);
+        if (controller.signal.aborted) return;
+        setReview((current) => current ? { ...current, previews: data.previews } : data);
+        setFailure("");
+      } catch (error) {
+        if (!controller.signal.aborted) setFailure(error instanceof Error ? error.message : "無法載入草稿。");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+    void read();
+    return () => controller.abort();
+  }, [client, id, refresh]);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!review) return;
+    const confirmed = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "confirm";
+    const form = new FormData(event.currentTarget);
+    const title = String(form.get("title")).trim();
+    if (!title) {
+      setFailure("請輸入卡片標題。");
+      return;
+    }
+
+    const fields = { ...review.draft.extracted_fields };
+    for (const key of Object.keys(fields)) {
+      const value = form.get(`field:${key}`);
+      if (typeof value === "string") fields[key] = value.trim() ? value : null;
+    }
+    setSaving(true);
+    setFailure("");
+    try {
+      const { data, error } = await client.from("cards").update({
+        title, summary: String(form.get("summary")), category_id: String(form.get("category")),
+        extracted_fields: fields, ...(confirmed ? { state: "confirmed" } : {}),
+      }).eq("id", id).eq("state", "draft").select("id").maybeSingle();
+      if (error || !data) throw error ?? new Error("No matching draft");
+      onSaved(confirmed);
+    } catch {
+      setFailure("無法儲存草稿，請確認草稿仍在待審清單中。");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!review) {
+    return (
+      <div className="mt-4 text-sm">
+        {loading && <p role="status">正在讀取草稿…</p>}
+        {failure && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="alert" className="text-red-800">{failure}</p>
+            <button className="button-secondary" onClick={() => { setLoading(true); setRefresh((current) => current + 1); }}>
+              重試
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-5 grid gap-5 border-t border-stone-200 pt-5 md:grid-cols-2">
+      <div>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold">來源圖片</h3>
+          <button className="button-secondary" onClick={() => setRefresh((current) => current + 1)}>重新載入圖片</button>
+        </div>
+        <div className="grid gap-3">
+          {review.previews.length === 0 && <p className="text-sm text-stone-600">沒有可顯示的原圖。</p>}
+          {review.previews.map(({ id: imageId, url }, index) => url ? (
+            <Image
+              className="h-auto w-full rounded-lg border border-stone-200 object-contain"
+              key={imageId} src={url} alt={`來源截圖 ${index + 1}`}
+              width={520} height={520} unoptimized referrerPolicy="no-referrer"
+            />
+          ) : <p key={imageId} className="text-sm text-stone-600">無法預覽第 {index + 1} 張來源圖片。</p>)}
+        </div>
+      </div>
+      <form className="grid content-start gap-3" onSubmit={save}>
+        <label className="grid gap-1 text-sm font-medium">
+          卡片標題
+          <input className="input" name="title" defaultValue={review.draft.title} required maxLength={200} />
+        </label>
+        <label className="grid gap-1 text-sm font-medium">
+          主類別
+          <select className="input" name="category" required defaultValue={review.draft.category_id}>
+            {review.categories.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm font-medium">
+          摘要
+          <textarea className="input" name="summary" rows={3} defaultValue={review.draft.summary} />
+        </label>
+        {Object.entries(review.draft.extracted_fields).map(([key, value]) => (
+          (typeof value === "string" || value === null) && (
+            <label className="grid gap-1 text-sm font-medium" key={key}>
+              {fieldLabels[key] ?? key}
+              <textarea className="input" name={`field:${key}`} rows={1} defaultValue={value ?? ""} />
+            </label>
+          )
+        ))}
+        {failure && <p role="alert" className="text-sm text-red-800">{failure}</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" value="save" className="button-secondary" disabled={saving}>儲存草稿</button>
+          <button type="submit" value="confirm" className="button-primary" disabled={saving}>確認並收藏</button>
+        </div>
+      </form>
+    </div>
+  );
+}
