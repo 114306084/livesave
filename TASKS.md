@@ -30,3 +30,14 @@ GitHub 遠端需確認帳號或組織、repo 名稱及可見性並恢復登入�
 - 凍結上傳確認與封存的回應、錯誤及競態語意。定義重複項如何顯示既有來源的分析進度與授權預覽。
 - 定義批次重分類和合併 payload。合併保留原卡或另存永久沿革，避免刪卡連帶移除決策紀錄。
 - 先對完整 Supabase 跑兩帳號與匿名的 JWT、簽名 Storage 和 worker RPC 權限驗證，再接 30／50 張批次及雙 worker 測試。
+
+## Sprint 1 執行狀態
+
+| 工作 | 狀態與驗證 |
+| --- | --- |
+| Sprint 0 遠端同步 | `origin/main` 已核對為 `40967222184018addaf8cddfd8585ac884cab6e8`。本機 Vitest 13 項、Playwright 1 項通過。 |
+| Sprint 1 共用契約 | 以 imports.ts、第三份 Migration 與 ARCHITECTURE.md 的 Sprint 1 契約為準。三個代理從同一基準開始。 |
+| 真實 Supabase | 待可用的 Supabase 專案或本機 Supabase CLI 與 Docker。優先驗證 JWT 隔離、簽名上傳和原圖讀取。 |
+| AI 與部署 | 真實 AI 驗收需要獲准的專案金鑰和模型。正式部署另待批准。 |
+
+接續工作由前端、後端／AI、測試整合分支各自提交，主代理核對職責邊界與 CI。跨分支契約異動先更新共用基準。GitHub PR 未通過檢查前保持開放。

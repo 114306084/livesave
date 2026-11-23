@@ -13,7 +13,7 @@ const sha = "a".repeat(64);
 beforeAll(async () => {
   await db.exec(readFileSync("supabase/tests/platform-shim.sql", "utf8"));
   await db.query("insert into auth.users values ($1)", [bob]);
-  for (const migration of ["20261123000100_foundation", "20261123000200_job_leases"]) {
+  for (const migration of ["20261123000100_foundation", "20261123000200_job_leases", "20261123000300_ingestion_contract"]) {
     await db.exec(readFileSync(`supabase/migrations/${migration}.sql`, "utf8"));
   }
   await db.query("insert into auth.users values ($1)", [alice]);
