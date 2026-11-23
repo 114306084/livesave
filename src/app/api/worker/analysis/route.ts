@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { GeminiFreeProvider } from "@/server/ai/gemini";
+import { verifiedCronMinute } from "@/server/cron-auth";
 import { runAnalysisWorker } from "@/server/analysis-worker";
 
 export const runtime = "nodejs";
@@ -7,9 +8,12 @@ export const maxDuration = 75;
 
 export async function POST(request: Request) {
   const headers = { "Cache-Control": "no-store" };
-  const expected = Buffer.from(`Bearer ${process.env.WORKER_SECRET ?? ""}`);
+  const secret = process.env.WORKER_SECRET;
+  if (!secret) return Response.json({ status: "unauthorized" }, { status: 401, headers });
+  const cronMinute = verifiedCronMinute(request.headers, secret);
+  const expected = Buffer.from(`Bearer ${secret}`);
   const received = Buffer.from(request.headers.get("authorization") ?? "");
-  if (!process.env.WORKER_SECRET || received.length !== expected.length || !timingSafeEqual(received, expected)) {
+  if (cronMinute === null && (received.length !== expected.length || !timingSafeEqual(received, expected))) {
     return Response.json({ status: "unauthorized" }, { status: 401, headers });
   }
 
@@ -23,7 +27,7 @@ export async function POST(request: Request) {
   try {
     const result = await runAnalysisWorker({
       url: NEXT_PUBLIC_SUPABASE_URL, serviceKey: SUPABASE_SERVICE_ROLE_KEY, minimumInterval,
-    }, new GeminiFreeProvider(GEMINI_API_KEY));
+    }, new GeminiFreeProvider(GEMINI_API_KEY), cronMinute ?? undefined);
     return Response.json(result, { headers });
   } catch {
     return Response.json({ status: "unavailable" }, { status: 503, headers });
