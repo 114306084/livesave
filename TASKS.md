@@ -65,6 +65,6 @@ GitHub 遠端需確認帳號或組織、repo 名稱及可見性並恢復登入�
 
 - Sprint 1 main `5eb05f4` 的 [一般 CI](https://github.com/114306084/livesave/actions/runs/45131664289) 與 [Supabase CI](https://github.com/114306084/livesave/actions/runs/45131664339) 均通過。
 - P0-A／B 驗收工具使用同一個正式 Provider Adapter 與既有 anyOf Schema。它會查詢模型、實際上傳一張去識別化截圖、觸發 worker 一次、驗證擷取後的分類及欄位，再走修改、確認、搜尋及重新登入。去敏證據只保留雜湊、狀態、檢查結果及診斷碼。本機通過 lint、typecheck、22 項 Vitest、production build 和 2 項 Chromium smoke，也驗證缺少免費專案確認時在發出請求前停止並寫入前置紀錄。已裁切無個人資料的公開景點實際畫面供後續模型驗收。
-- 實際 Gemini 呼叫待帳號持有人完成 AI Studio 首次啟用與條款確認，核對 Free Tier／未連結 Cloud Billing 並私下設定本機金鑰。專案模型可用性、anyOf 的 HTTP 接受狀態和擷取正確性目前尚未驗證。
+- 2026-11-23 已在 LiveSave 專用 AI Studio Free tier 專案完成首張真實截圖驗收。帳單未設定，新增雲端成本 NT$0。模型查詢與實際生成皆為 HTTP 200。隔離本機 Supabase 的 Playwright 測試 1 項通過，worker 回傳 HTTP 200 並建立草稿。Gemini 接受七分支 anyOf JSON Schema，公開景點截圖正確歸為旅遊、地址符合預期、缺少的日期為 null。瀏覽器驗證人工修改、確認、搜尋及重新登入後持久性。單張樣本驗證旅遊類的擷取品質。
 - P0-C 已評估 Supabase Cron＋Vault 的分鐘級免費觸發及每日備案。等 P0-A／B 通過後再配置，尚未建立雲端排程。
 - P1 合併建議、欄位來源追蹤及拆分待核心流程驗收後開始。
