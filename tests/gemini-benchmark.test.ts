@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
-import { chromium, type Page } from "playwright";
+import { chromium, type Page } from "@playwright/test";
 import sharp from "sharp";
 import { expect, it, vi } from "vitest";
 import { benchmarkCases } from "./fixtures/gemini-benchmark";
