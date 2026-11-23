@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Response } from "@playwright/test";
 import sharp from "sharp";
 
 const enabled = process.env.LIVESAVE_VERIFY_LOCAL_SUPABASE === "1";
@@ -46,9 +46,25 @@ test("real private uploads, retry, review and library persistence", async ({ pag
       mimeType: "image/png",
       buffer: includeInvalid && index === count - 1 ? Buffer.from("invalid-png") : original,
     })));
-    const sealed = page.waitForResponse((response) => response.url().endsWith("/seal") && response.status() === 200, { timeout: 120_000 });
-    await importPanel.getByRole("button", { name: `匯入 ${count} 張` }).click();
-    const response = await sealed;
+    const errors: string[] = [];
+    const capture = async (response: Response) => {
+      const path = new URL(response.url()).pathname;
+      if (!path.includes("/imports") && !path.includes("/storage/v1/")) return;
+      if (response.status() >= 400) {
+        const result = await response.json().catch(() => null);
+        errors.push(`${response.request().method()} ${path}: ${response.status()} ${result?.error?.code ?? result?.statusCode ?? ""}`);
+      }
+    };
+    page.on("response", capture);
+    const sealed = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/seal"), { timeout: 40_000 });
+    const response = await Promise.all([
+      sealed,
+      importPanel.getByRole("button", { name: `匯入 ${count} 張` }).click(),
+    ]).then(([reply]) => reply).catch(async (cause: unknown) => {
+      const status = (await importPanel.innerText()).slice(0, 1200);
+      throw new Error(`Could not seal ${count} items. ${status}\n${errors.join("\n")}`, { cause });
+    }).finally(() => page.off("response", capture));
+    expect(response.status(), errors.join("\n")).toBe(200);
     const progress = await response.json();
     expect(progress.items).toHaveLength(count);
     expect(progress.items.filter(({ state }: { state: string }) => state === "queued")).toHaveLength(1);
