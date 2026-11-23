@@ -35,9 +35,9 @@ GitHub 遠端需確認帳號或組織、repo 名稱及可見性並恢復登入�
 
 | 工作 | 狀態與驗證 |
 | --- | --- |
-| Sprint 0 遠端同步 | `origin/main` 已核對為 `40967222184018addaf8cddfd8585ac884cab6e8`。本機 Vitest 13 項、Playwright 1 項通過。 |
-| Sprint 1 共用契約 | 以 imports.ts、第三份 Migration 與 ARCHITECTURE.md 的 Sprint 1 契約為準。三個代理從同一基準開始。 |
-| 真實 Supabase | 待可用的 Supabase 專案或本機 Supabase CLI 與 Docker。優先驗證 JWT 隔離、簽名上傳和原圖讀取。 |
+| Sprint 0 遠端同步 | `origin/main` 已核對為 `40967222184018addaf8cddfd8585ac884cab6e8`。本機 Vitest 13 項、Playwright 1 項通過。遠端 [Actions](https://github.com/114306084/livesave/actions/runs/45125744468) 全數通過。 |
+| Sprint 1 共用契約 | 以 imports.ts、第三份 Migration 與 ARCHITECTURE.md 的 Sprint 1 契約為準。初始基準 `c62f34c`，三個代理已從同一基準開始。[契約 PR](https://github.com/114306084/livesave/pull/1)。 |
+| 真實 Supabase | 工作機缺少 Supabase CLI 與 Docker。測試分支將在 GitHub Actions 的隔離容器驗證 JWT、簽名上傳與原圖讀取。 |
 | AI 與部署 | 真實 AI 驗收需要獲准的專案金鑰和模型。正式部署另待批准。 |
 
 接續工作由前端、後端／AI、測試整合分支各自提交，主代理核對職責邊界與 CI。跨分支契約異動先更新共用基準。GitHub PR 未通過檢查前保持開放。
