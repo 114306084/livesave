@@ -125,9 +125,14 @@ export async function importRoute(
   const headers = { "Cache-Control": "private, no-store" };
   try {
     const origin = request.headers.get("origin");
+    const requestUrl = new URL(request.url);
+    // Next.js normalizes loopback URLs to localhost. Compare with the original
+    // HTTP authority so a browser opened at 127.0.0.1 remains same-origin.
+    const host = request.headers.get("host") ?? requestUrl.host;
+    const expectedOrigin = new URL(`${requestUrl.protocol}//${host}`).origin;
     if (request.method !== "GET" && (
       request.headers.get("sec-fetch-site") === "cross-site" ||
-      (origin !== null && origin !== new URL(request.url).origin)
+      (origin !== null && origin !== expectedOrigin)
     )) throw new ImportError("invalid_request");
 
     const context = await authenticateRequest();
