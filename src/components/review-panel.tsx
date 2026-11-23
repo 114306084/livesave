@@ -20,7 +20,7 @@ type ReviewData = { draft: Draft; categories: Category[]; previews: Preview[] };
 async function loadReview(client: BrowserSupabase, id: string, state: CardState, signal: AbortSignal): Promise<ReviewData> {
   const [cardResult, categoryResult, linkResult] = await Promise.all([
     client.from("cards").select("id, title, summary, category_id, extracted_fields")
-      .eq("id", id).eq("state", state).abortSignal(signal).maybeSingle().overrideTypes<Draft, { merge: false }>(),
+      .eq("id", id).eq("state", state).is("merged_into_id", null).eq("merged_archive", false).abortSignal(signal).maybeSingle().overrideTypes<Draft, { merge: false }>(),
     client.from("categories").select("id, name").order("name").abortSignal(signal).overrideTypes<Category[], { merge: false }>(),
     client.from("card_images").select("image_id").eq("card_id", id).abortSignal(signal).overrideTypes<{ image_id: string }[], { merge: false }>(),
   ]);
@@ -44,12 +44,13 @@ async function loadReview(client: BrowserSupabase, id: string, state: CardState,
 }
 
 export function ReviewPanel({
-  client, draftId, onReview, onConfirm,
+  client, draftId, onReview, onConfirm, revision,
 }: {
   client: BrowserSupabase;
   draftId: string | null;
   onReview: (id: string | null) => void;
   onConfirm: () => void;
+  revision: number;
 }) {
   const [drafts, setDrafts] = useState<DraftSummary[] | null>(null);
   const [error, setError] = useState("");
@@ -63,7 +64,7 @@ export function ReviewPanel({
     setError("");
     try {
       const result = await client.from("cards").update({ state: "confirmed" })
-        .in("id", selected).eq("state", "draft").select("id");
+        .in("id", selected).eq("state", "draft").is("merged_into_id", null).eq("merged_archive", false).select("id");
       if (result.error) throw result.error;
       setNotice(`已確認 ${result.data.length} 張草稿。`);
       setSelected([]);
@@ -81,7 +82,7 @@ export function ReviewPanel({
     const controller = new AbortController();
     async function loadDrafts() {
       try {
-        const { data, error } = await client.from("cards").select("id, title").eq("state", "draft")
+        const { data, error } = await client.from("cards").select("id, title").eq("state", "draft").is("merged_into_id", null).eq("merged_archive", false)
           .order("created_at", { ascending: false }).limit(100).abortSignal(controller.signal)
           .overrideTypes<DraftSummary[], { merge: false }>();
         if (controller.signal.aborted) return;
@@ -94,7 +95,7 @@ export function ReviewPanel({
     }
     void loadDrafts();
     return () => controller.abort();
-  }, [client, refresh]);
+  }, [client, refresh, revision]);
 
   return (
     <section aria-labelledby="review-heading" className="panel">

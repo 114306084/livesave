@@ -6,6 +6,7 @@ on:
       - 'supabase/**'
       - 'tests/supabase-local.test.ts'
       - 'tests/e2e/supabase-flow.spec.ts'
+      - 'tests/e2e/related-supabase.spec.ts'
       - 'src/**'
       - 'package-lock.json'
       - '.github/workflows/supabase-integration.yml'
@@ -15,6 +16,7 @@ on:
       - 'supabase/**'
       - 'tests/supabase-local.test.ts'
       - 'tests/e2e/supabase-flow.spec.ts'
+      - 'tests/e2e/related-supabase.spec.ts'
       - 'src/**'
       - 'package-lock.json'
       - '.github/workflows/supabase-integration.yml'
@@ -61,6 +63,7 @@ jobs:
               ["test", "--", "tests/supabase-local.test.ts"],
               ["run", "build"],
               ["run", "test:e2e", "--", "tests/e2e/supabase-flow.spec.ts"],
+              ["run", "test:e2e", "--", "tests/e2e/related-supabase.spec.ts"],
             ]) {
               const result = spawnSync("npm", args, { stdio: "inherit", env });
               if (result.status !== 0) process.exit(result.status ?? 1);
