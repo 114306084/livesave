@@ -1,0 +1,56 @@
+name: Supabase integration
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/**'
+      - 'tests/supabase-local.test.ts'
+      - 'package-lock.json'
+      - '.github/workflows/supabase-integration.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/**'
+      - 'tests/supabase-local.test.ts'
+      - 'package-lock.json'
+      - '.github/workflows/supabase-integration.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  local-supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.2.0
+      - name: Start isolated Supabase
+        run: supabase start >/dev/null
+      - name: Verify Auth, Storage, and RLS
+        env:
+          LIVESAVE_VERIFY_LOCAL_SUPABASE: '1'
+        run: |
+          supabase status -o env | node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { spawnSync } from "node:child_process";
+            import { parseEnv } from "node:util";
+            const local = parseEnv(readFileSync(0, "utf8"));
+            const result = spawnSync("npm", ["test", "--", "tests/supabase-local.test.ts"], {
+              stdio: "inherit",
+              env: {
+                ...process.env,
+                LIVESAVE_TEST_SUPABASE_URL: local.API_URL,
+                LIVESAVE_TEST_SUPABASE_PUBLISHABLE_KEY: local.PUBLISHABLE_KEY || local.ANON_KEY,
+                LIVESAVE_TEST_SUPABASE_SERVICE_ROLE_KEY: local.SERVICE_ROLE_KEY || local.SECRET_KEY,
+              },
+            });
+            process.exit(result.status ?? 1);
+          '
