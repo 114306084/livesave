@@ -123,7 +123,9 @@ test("live Gemini image and anyOf schema survive review and sign-in", async ({ p
     expect(sealed.ok()).toBe(true);
     const { items } = await sealed.json();
     expect(items.length === uploads.length && items.every(({ state }: { state: string }) => state === "queued")).toBe(true);
-    const jobId: string = items[0].jobId;
+    const primary = (items as { index: number; jobId: string }[]).find(({ index }) => index === 0);
+    if (!primary) throw new Error("The first screenshot has no analysis job");
+    const jobId = primary.jobId;
 
     evidence.stage = "real_gemini_generation";
     const tickResults: { http: number; status: string | undefined; failure?: { httpStatus?: number; reason?: string; code?: string } }[] = [];
@@ -175,7 +177,8 @@ test("live Gemini image and anyOf schema survive review and sign-in", async ({ p
     if (expectedNull) expect(evidence.absentFieldIsNull).toBe(true);
 
     evidence.stage = "review_confirm_search_relogin";
-    await imports.getByRole("button", { name: "審核草稿" }).first().click();
+    await imports.getByRole("listitem").filter({ has: page.getByText(uploads[0].name, { exact: true }) })
+      .getByRole("button", { name: "審核草稿" }).click();
     const review = page.getByRole("region", { name: "待審草稿" });
     await expect(review.getByRole("img", { name: "來源截圖 1" })).toBeVisible();
     const revisedTitle = `驗收修正 ${randomUUID()}`;
