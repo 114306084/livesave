@@ -10,6 +10,7 @@
 | Sprint 3 英文真實截圖評測 | [PR #9](https://github.com/114306084/livesave/pull/9) 已合併到 `98bcc7c`。保留 21 筆原始量測及逐案證據。 |
 | 相關截圖合併／拆分 | [PR #8](https://github.com/114306084/livesave/pull/8) 已合併至 `1ae8cf5`，main 一般及隔離 Supabase CI 皆通過。保留拆分前的合併版本、編輯、集合和來源。拆分後可刪除原卡並保留審計記錄。 |
 | 免費背景排程 | [PR #7](https://github.com/114306084/livesave/pull/7) 已推送重放、並行、失敗復原與隔離驗收。仍待目標 Supabase Free 專案的 Vault、HTTPS、角色及輪替驗收。正式 Cron 尚未啟用。 |
+| 隔離真實 Gemini 流程 | [PR #10](https://github.com/114306084/livesave/pull/10) 驗證以分鐘簽章觸發兩張公開截圖。第二張兩次 503 後自動恢復，兩張各只建立一份草稿。瀏覽器完成修改、確認、搜尋及重新登入。 |
 | 手機匯入 | 390px Chromium 與隔離 Supabase 實測通過，包括 5／30／50 張、重登、重試與中斷後續傳。此項 UI 驗收使用測試用擷取結果。 |
 | 繁體中文真實 Gemini | [PR #11](https://github.com/114306084/livesave/pull/11) 保存 21 張逐案去敏結果。3 筆有效回覆，10 筆 HTTP 503、6 筆逾時、2 筆連線失敗。樣本不足以估計七類準確率。 |
 | 免費 Preview | [Vercel Hobby Preview](https://livesave-sprint4-preview-auwlddvkk-114306084.vercel.app) 首頁可載入，等待核准的 Supabase Free 專案設定。Preview 的完整登入和排程流程待驗。 |

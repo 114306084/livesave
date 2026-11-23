@@ -38,7 +38,9 @@
 
 390 × 844 Chromium 與隔離 Supabase 驗證登入、5／30／50 張上傳、失敗重試、收藏搜尋和重新登入。另驗證重新整理後復原未完成批次、重選檔案、再上傳與封存。合併建議另驗證分割後原卡刪除、原圖與審計版本保留，以及因原卡已被另一操作刪除時的失敗提示。這些流程測試採測試用擷取結果。
 
-受保護的 Vercel Hobby Preview 已載入首頁。目標 Supabase 的登入、Storage、Vault 與排程尚待連線驗證。簽名 worker 可以用 opt-in Gemini Playwright 驗收，需有隔離 Supabase、合併 PR #7 的程式和已確認的無帳單 Gemini 金鑰。現行測試模式以本機發送簽名 HTTP 驗證 worker 路徑，實際雲端 Cron 必須在另行批准的環境驗證。
+受保護的 Vercel Hobby Preview 已載入首頁。目標 Supabase 的登入、Storage、Vault 與排程尚待連線驗證。簽名 worker 可以用 opt-in Gemini Playwright 驗收，需有隔離 Supabase、合併 PR #7 的程式和已確認的無帳單 Gemini 金鑰。
+
+2026-11-24 已用 `LIVESAVE_LIVE_AUTO_CRON=1` 驗收實際 Gemini 批次流程。在隔離 Supabase 以簽名 HTTP 觸發 worker，兩張公開截圖各產生一份草稿。第二張連續兩次回傳 HTTP 503，Worker 延遲下一次可領取時間，佇列最終恢復。Playwright 實際登入、上傳、修改第一張草稿、確認收藏、搜尋、重新登入並讀回來源圖。去敏證據見 `tests/fixtures/gemini-signed-recovery-evidence.json`。雲端 Cron 及目標 Supabase Free 的部署設定尚待驗收。
 
 ## Sprint 3 七類截圖評測
 
