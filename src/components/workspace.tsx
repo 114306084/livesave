@@ -4,6 +4,7 @@ import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { useEffect, useState, type FormEvent } from "react";
 import { ImportPanel } from "./import-panel";
+import { RelatedPanel } from "./related-panel";
 import { LibraryPanel } from "./library-panel";
 import { ReviewPanel } from "./review-panel";
 
@@ -113,7 +114,12 @@ function SignedInWorkspace({ client, userId }: { client: BrowserSupabase; userId
         setDraftId(id);
         document.getElementById("review-heading")?.focus();
       }} />
-      <ReviewPanel client={client} draftId={draftId} onReview={setDraftId} onConfirm={() => setLibraryRevision((current) => current + 1)} />
+      <ReviewPanel revision={libraryRevision} client={client} draftId={draftId} onReview={setDraftId} onConfirm={() => setLibraryRevision((current) => current + 1)} />
+      <RelatedPanel client={client} onChange={(id) => {
+        if (id) setDraftId(id);
+        else setDraftId(null);
+        setLibraryRevision((current) => current + 1);
+      }} />
       <LibraryPanel client={client} userId={userId} revision={libraryRevision} />
     </>
   );
