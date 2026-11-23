@@ -21,7 +21,7 @@ create function livesave_private.worker_vault_is_private()
 returns boolean language sql stable set search_path = ''
 as $$
   select to_regclass('vault.decrypted_secrets') is not null and not exists (
-    select 1 from pg_roles where rolname in ('anon', 'authenticated', 'authenticator', 'service_role')
+    select 1 from pg_roles where rolname in ('anon', 'authenticated', 'authenticator')
       and has_schema_privilege(oid, to_regnamespace('vault'), 'USAGE')
       and has_any_column_privilege(oid, to_regclass('vault.decrypted_secrets'), 'SELECT')
   );
@@ -52,11 +52,11 @@ begin
      ) then return null; end if;
 
   select max(decrypted_secret) filter (where name = 'livesave_worker_url'),
-         max(decrypted_secret) filter (where name = 'livesave_worker_secret'),
+         max(decrypted_secret) filter (where name = 'livesave_worker_cron_secret'),
          max(decrypted_secret) filter (where name = 'livesave_worker_free_confirmed')
     into endpoint, bearer, free_confirmed
     from vault.decrypted_secrets
-    where name in ('livesave_worker_url', 'livesave_worker_secret', 'livesave_worker_free_confirmed');
+    where name in ('livesave_worker_url', 'livesave_worker_cron_secret', 'livesave_worker_free_confirmed');
 
   if free_confirmed is distinct from 'true'
      or endpoint is null or endpoint !~ '^https://[A-Za-z0-9][A-Za-z0-9.-]*/api/worker/analysis$'

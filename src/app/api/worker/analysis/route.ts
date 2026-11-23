@@ -10,7 +10,9 @@ export async function POST(request: Request) {
   const headers = { "Cache-Control": "no-store" };
   const secret = process.env.WORKER_SECRET;
   if (!secret) return Response.json({ status: "unauthorized" }, { status: 401, headers });
-  const cronMinute = verifiedCronMinute(request.headers, secret);
+  const cronSecret = process.env.WORKER_CRON_SECRET;
+  const cronMinute = cronSecret && cronSecret !== secret && /^[A-Za-z0-9_-]{32,256}$/.test(cronSecret)
+    ? verifiedCronMinute(request.headers, cronSecret) : null;
   const expected = Buffer.from(`Bearer ${secret}`);
   const received = Buffer.from(request.headers.get("authorization") ?? "");
   if (cronMinute === null && (received.length !== expected.length || !timingSafeEqual(received, expected))) {

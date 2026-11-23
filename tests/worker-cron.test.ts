@@ -26,7 +26,7 @@ it("dispatches only due jobs, only with free confirmation, and excludes applicat
       $$;
       insert into auth.users values ('00000000-0000-4000-8000-000000000001');
       insert into vault.decrypted_secrets values ('livesave_worker_url', 'https://example.test/api/worker/analysis'),
-        ('livesave_worker_secret', repeat('x', 40));
+        ('livesave_worker_cron_secret', repeat('x', 40));
     `);
     const tick = () => db.query("select livesave_private.dispatch_analysis_tick() as sent");
     expect((await tick()).rows).toEqual([{ sent: null }]);

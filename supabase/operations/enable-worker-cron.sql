@@ -9,7 +9,7 @@ create extension if not exists supabase_vault with schema vault;
 do $$
 begin
   if not livesave_private.worker_vault_is_private() then
-    raise exception 'Restrict app-role SELECT on Vault before enabling LiveSave Cron before enabling LiveSave Cron';
+    raise exception 'Restrict public API role access to Vault before enabling LiveSave Cron';
   end if;
   if not exists (
     select 1 from vault.decrypted_secrets
@@ -18,7 +18,7 @@ begin
     select 1 from vault.decrypted_secrets where name = 'livesave_worker_url'
     and decrypted_secret ~ '^https://[A-Za-z0-9][A-Za-z0-9.-]*/api/worker/analysis$'
   ) or not exists (
-    select 1 from vault.decrypted_secrets where name = 'livesave_worker_secret'
+    select 1 from vault.decrypted_secrets where name = 'livesave_worker_cron_secret'
     and char_length(decrypted_secret) between 32 and 256 and decrypted_secret ~ '^[A-Za-z0-9_-]+$'
   ) then
     raise exception 'LiveSave worker Vault configuration is missing or invalid';

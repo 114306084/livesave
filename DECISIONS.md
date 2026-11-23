@@ -12,4 +12,4 @@
 
 ## Sprint 3 Worker 排程
 
-使用 Supabase Cron 每分鐘呼叫資料庫 owner 專用函式，再透過 pg_net POST 到既有 HTTPS worker。Vault 保存端點、HMAC 共用密鑰、Free Tier 確認值。pg_net 只取得短效簽章，資料庫拒絕同一分鐘的重放。函式只在佇列可領取或租約需回收時觸發，worker 原有的列鎖、租約與配額冷卻仍是唯一領取門檻。正式 Migration 只建立私有函式，啟用檔需獨立由 owner 執行。[Supabase Cron](https://supabase.com/docs/guides/cron) · [Vault 排程](https://supabase.com/docs/guides/functions/schedule-functions)
+使用 Supabase Cron 每分鐘呼叫資料庫 owner 專用函式，再透過 pg_net POST 到既有 HTTPS worker。Vault 保存端點、獨立於手動 Bearer 的 HMAC 共用密鑰與 Free Tier 確認值。pg_net 只取得短效簽章，資料庫拒絕同一分鐘的重放。函式只在佇列可領取或租約需回收時觸發，worker 原有的列鎖、租約與配額冷卻仍是唯一領取門檻。正式 Migration 只建立私有函式，啟用檔需獨立由 owner 執行。[Supabase Cron](https://supabase.com/docs/guides/cron) · [Vault 排程](https://supabase.com/docs/guides/functions/schedule-functions)

@@ -27,6 +27,6 @@ npm run dev
 
 ### Supabase Free 雲端觸發
 
-先確認部署環境與 Gemini 專案都符合免費方案。於 Supabase Vault 新增 `livesave_worker_url`（完整 HTTPS worker 路徑）、`livesave_worker_secret`（與應用端 `WORKER_SECRET` 相同的 32–256 字元英數、底線或連字號）、`livesave_worker_free_confirmed=true`。由資料庫 owner 執行 `supabase/operations/enable-worker-cron.sql` 建立固定名稱的分鐘級工作。用 Dashboard 監看工作狀態，應避免把 Vault 或 pg_net 請求佇列內容寫入日誌。可從 Cron Dashboard 停用工作。免費專案暫停或 Gemini 退避期間保留待處理項目。[Supabase 免費專案休眠](https://supabase.com/docs/guides/platform/free-project-pausing)
+先確認部署環境與 Gemini 專案都符合免費方案。於 Supabase Vault 新增 `livesave_worker_url`（完整 HTTPS worker 路徑）、`livesave_worker_cron_secret`（與應用端 `WORKER_CRON_SECRET` 相同的 32–256 字元英數、底線或連字號，必須與 `WORKER_SECRET` 不同）、`livesave_worker_free_confirmed=true`。由資料庫 owner 執行 `supabase/operations/enable-worker-cron.sql` 建立固定名稱的分鐘級工作。用 Dashboard 監看工作狀態，應避免把 Vault 或 pg_net 請求佇列內容寫入日誌。可從 Cron Dashboard 停用工作。免費專案暫停或 Gemini 退避期間保留待處理項目。[Supabase 免費專案休眠](https://supabase.com/docs/guides/platform/free-project-pausing)
 
-pg_net 請求佇列只接收短效 HMAC 與時間戳。worker 驗證時間、簽章，並用資料庫原子登記每分鐘最多一次，阻擋重放。Vault 若可供應用角色讀取，啟用檔與每次 tick 均會停止，需由 owner 審查並撤銷不必要的 SELECT。[pg_net 權限](https://supabase.com/docs/guides/database/extensions/pg_net)
+pg_net 請求佇列只接收短效 HMAC 與時間戳。worker 驗證時間、簽章，並用資料庫原子登記每分鐘最多一次，阻擋重放。Vault 若可供公開 API 角色讀取，啟用檔與每次 tick 均會停止。部分 Supabase 環境授權受信任的 service role 讀取 Vault，請勿公開 Vault API schema 或將 service role 金鑰交給前端。手動觸發用的 `WORKER_SECRET` 不寫入 Vault。[pg_net 權限](https://supabase.com/docs/guides/database/extensions/pg_net)
