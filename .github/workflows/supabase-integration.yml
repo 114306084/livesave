@@ -6,6 +6,7 @@ on:
       - 'supabase/**'
       - 'tests/supabase-local.test.ts'
       - 'tests/e2e/supabase-flow.spec.ts'
+      - 'tests/e2e/cron-isolated.spec.ts'
       - 'src/**'
       - 'package-lock.json'
       - '.github/workflows/supabase-integration.yml'
@@ -15,6 +16,7 @@ on:
       - 'supabase/**'
       - 'tests/supabase-local.test.ts'
       - 'tests/e2e/supabase-flow.spec.ts'
+      - 'tests/e2e/cron-isolated.spec.ts'
       - 'src/**'
       - 'package-lock.json'
       - '.github/workflows/supabase-integration.yml'
@@ -45,6 +47,7 @@ jobs:
         run: |
           supabase status -o env | node --input-type=module -e '
             import { readFileSync } from "node:fs";
+            import { randomBytes } from "node:crypto";
             import { spawnSync } from "node:child_process";
             import { parseEnv } from "node:util";
             const local = parseEnv(readFileSync(0, "utf8"));
@@ -62,6 +65,18 @@ jobs:
               ["run", "build"],
               ["run", "test:e2e", "--", "tests/e2e/supabase-flow.spec.ts"],
             ]) {
+              if (args[1] === "build") {
+                const build = spawnSync("npm", args, { stdio: "inherit", env });
+                if (build.status !== 0) process.exit(build.status ?? 1);
+                const cron = spawnSync("npm", ["run", "test:e2e", "--", "tests/e2e/cron-isolated.spec.ts"], {
+                  stdio: "inherit", env: { ...env, LIVESAVE_VERIFY_LOCAL_CRON: "1",
+                    GEMINI_FREE_PROJECT_CONFIRMED: "true",
+                    GEMINI_API_KEY: "isolated-empty-queue-no-provider-call",
+                    WORKER_SECRET: randomBytes(32).toString("hex"), WORKER_CRON_SECRET: randomBytes(32).toString("hex") },
+                });
+                if (cron.status !== 0) process.exit(cron.status ?? 1);
+                continue;
+              }
               const result = spawnSync("npm", args, { stdio: "inherit", env });
               if (result.status !== 0) process.exit(result.status ?? 1);
             }

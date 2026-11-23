@@ -19,7 +19,7 @@ export async function runAnalysisWorker(
   if (cronMinute !== undefined) {
     const consumed = await db.rpc("consume_analysis_cron_tick", { request_minute: cronMinute });
     if (consumed.error) throw new Error("Cron replay guard unavailable");
-    if (!consumed.data) return { status: "idle" };
+    if (!consumed.data) return { status: "duplicate_tick" };
   }
   const claim = await db.rpc("claim_next_analysis", { minimum_interval: config.minimumInterval });
   if (claim.error) throw new Error("Worker claim unavailable");

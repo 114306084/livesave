@@ -66,8 +66,31 @@ it("dispatches only due jobs, only with free confirmation, and excludes applicat
     const consume = () => db.query("select consume_analysis_cron_tick($1) as consumed", [minute]);
     expect((await consume()).rows).toEqual([{ consumed: true }]);
     expect((await consume()).rows).toEqual([{ consumed: false }]);
-    await db.query("select * from public.claim_next_analysis(15)");
+    // Simulate a process/transport failure after reserving the minute, before claiming.
+    expect((await db.query("select state, attempts from analysis_jobs")).rows).toEqual([{ state: "queued", attempts: 0 }]);
+    expect((await db.query("select consume_analysis_cron_tick($1) as consumed", [minute! + 1])).rows)
+      .toEqual([{ consumed: true }]);
+    const claim = () => db.query<{ id: string; lease_token: string }>("select id, lease_token from public.claim_next_analysis(15)");
+    const first = (await claim()).rows[0];
+    expect(first).toBeDefined();
+    expect((await claim()).rows).toEqual([]);
     expect((await tick()).rows).toEqual([{ sent: null }]);
+    // A provider HTTP 503 is mapped to provider_unavailable, so normal bounded retry applies.
+    await db.query("select finish_analysis_job($1,$2,null,'provider_unavailable')", [first.id, first.lease_token]);
+    const backedOff = await db.query("select state,attempts,error_code,next_attempt_at > now() as deferred from analysis_jobs");
+    expect(backedOff.rows).toEqual([{ state: "retry_wait", attempts: 1, error_code: "provider_unavailable", deferred: true }]);
+    expect((await claim()).rows).toEqual([]);
+    await db.exec("update analysis_dispatch set next_request_at=now(); update analysis_jobs set next_attempt_at=now()");
+    const second = (await claim()).rows[0];
+    const payload = JSON.stringify({ title: "Retry checked", summary: "", extraction: { category: "other", fields: { notes: null } } });
+    expect(second.id).toBe(first.id);
+    expect((await db.query("select complete_analysis_with_draft($1,$2,$3) as id", [first.id, first.lease_token, payload])).rows)
+      .toEqual([{ id: null }]);
+    const finished = await db.query("select complete_analysis_with_draft($1,$2,$3) as id", [second.id, second.lease_token, payload]);
+    expect(finished.rows[0]).toMatchObject({ id: expect.any(String) });
+    expect((await db.query("select complete_analysis_with_draft($1,$2,$3) as id", [second.id, second.lease_token, payload])).rows)
+      .toEqual([{ id: null }]);
+    expect((await db.query("select count(*)::int as count from cards")).rows).toEqual([{ count: 1 }]);
     await db.exec("set role authenticated");
     await expect(tick()).rejects.toMatchObject({ code: "42501" });
   } finally {

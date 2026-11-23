@@ -32,6 +32,7 @@ export async function POST(request: Request) {
     }, new GeminiFreeProvider(GEMINI_API_KEY), cronMinute ?? undefined);
     return Response.json(result, { headers });
   } catch {
+    console.warn(JSON.stringify({ event: "analysis_worker_temporary_failure", trigger: cronMinute === null ? "manual" : "cron" }));
     return Response.json({ status: "unavailable" }, { status: 503, headers });
   }
 }
