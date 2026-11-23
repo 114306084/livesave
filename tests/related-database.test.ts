@@ -50,6 +50,13 @@ it("uses AI identity, isolates owners, preserves conflict provenance and restore
     await database.query("select resolve_merge_suggestion($1,'split')",[a.id]);
     expect((await database.query("select merged_archive from cards where id=$1",[id])).rows).toEqual([{ merged_archive: true }]);
     expect((await database.query("select count(*)::int as count from cards where merged_into_id is null and not merged_archive")).rows).toEqual([{ count: 3 }]);
+    const source = await database.query<{ id: string }>("select first_card_id as id from merge_suggestions where id=$1",[a.id]);
+    const deleted = await database.query("delete from cards where id=$1 returning id", [source.rows[0].id]);
+    expect(deleted.rows).toEqual([{ id: source.rows[0].id }]);
+    const history = await database.query(
+      "select first_card_id, state, jsonb_array_length(source_cards) as sources, split_revision is not null as revision from merge_suggestions where id=$1",[a.id],
+    );
+    expect(history.rows).toEqual([{ first_card_id: null, state: "accepted", sources: 2, revision: true }]);
     expect((await database.query("select count(*)::int as count from images")).rows).toEqual([{ count: 3 }]);
   } finally {
     await database.close();

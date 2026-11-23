@@ -3,6 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
 
+test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+
 test.skip(process.env.LIVESAVE_VERIFY_LOCAL_SUPABASE !== "1", "Requires a disposable Supabase stack");
 
 test("related screenshots merge with two original previews and split back into distinct drafts", async ({ page }) => {
@@ -38,7 +40,7 @@ test("related screenshots merge with two original previews and split back into d
       result: { title, summary: "", extraction: { category: "food", fields } },
     })).error).toBeNull();
     expect((await db.from("cards").insert({
-      id: cardId, user_id: userId, origin_job_id: jobId, category_id: category.data!.id, title, extracted_fields: fields,
+      id: cardId, user_id: userId, origin_job_id: jobId, category_id: category.data!.id, title, extracted_fields: fields, state: "confirmed",
     })).error).toBeNull();
     expect((await db.from("card_images").insert({ user_id: userId, card_id: cardId, image_id: imageId })).error).toBeNull();
   }
@@ -56,10 +58,51 @@ test("related screenshots merge with two original previews and split back into d
   const review = page.getByRole("region", { name: "待審草稿" });
   await expect(review.getByRole("img", { name: /來源截圖/ })).toHaveCount(2);
   await expect(review.getByLabel("價格")).toHaveValue("");
+  await review.getByLabel("卡片標題").fill("合併後的修訂");
+  await review.getByLabel("價格").fill("125");
+  await review.getByRole("button", { name: "確認並收藏" }).click();
+  const library = page.getByRole("region", { name: "收藏庫" });
+  await library.getByRole("button", { name: /合併後的修訂/ }).click();
+  await library.getByLabel("收藏集合名稱").fill("合併後新增集合");
+  await library.getByRole("button", { name: "儲存收藏集合" }).click();
+  await library.getByRole("checkbox", { name: "合併後新增集合" }).click();
+  await expect(library.getByText("已更新集合。")).toBeVisible();
+
+  page.once("dialog", (dialog) => void dialog.accept());
   await suggestions.getByRole("button", { name: "拆分並恢復原卡片" }).click();
   await expect(suggestions.getByText("已拆分，原卡片已恢復。")).toBeVisible();
-  await expect(review.getByRole("button", { name: "咖啡截圖 1", exact: true })).toBeVisible();
-  await expect(review.getByRole("button", { name: "咖啡截圖 2", exact: true })).toBeVisible();
+  await suggestions.getByText("查看拆分前的合併版本").click();
+  await expect(suggestions.getByText("合併後的修訂", { exact: true })).toBeVisible();
+  await expect(suggestions.getByText("125", { exact: true })).toBeVisible();
+  await expect(suggestions.getByText("拆分前集合｜合併後新增集合")).toBeVisible();
+  await expect(suggestions.getByText("來源原圖共 2 張")).toBeVisible();
+  await expect(library.getByRole("button", { name: "咖啡截圖 1", exact: true })).toBeVisible();
+  await expect(library.getByRole("button", { name: "咖啡截圖 2", exact: true })).toBeVisible();
+
+  await library.getByRole("button", { name: "咖啡截圖 1", exact: true }).click();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await library.getByRole("button", { name: "刪除卡片" }).click();
+  await expect(library.getByText("已刪除卡片。")).toBeVisible();
+  await expect(library.getByRole("button", { name: "咖啡截圖 1", exact: true })).toHaveCount(0);
+  await library.getByRole("button", { name: "咖啡截圖 2", exact: true }).click();
+  await expect(library.getByLabel("卡片標題")).toBeVisible();
+  const stale = await db.from("cards").delete().eq("user_id", userId).eq("title", "咖啡截圖 2").select("id");
+  expect(stale.data).toHaveLength(1);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await library.getByRole("button", { name: "刪除卡片" }).click();
+  await expect(library.getByText(/未刪除卡片/)).toBeVisible();
+  await expect(library.getByText("已刪除卡片。")).toHaveCount(0);
+
+  await page.reload();
+  await page.getByRole("region", { name: "相關截圖建議" }).getByText("查看拆分前的合併版本").click();
+  await expect(suggestions.getByText("拆分前集合｜合併後新增集合")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const originals = await db.from("images").select("id", { count: "exact", head: true }).eq("user_id", userId);
   expect(originals.count).toBe(2);
+  const history = await db.from("merge_suggestions").select("state,split_at,split_revision,first_card_id,second_card_id")
+    .eq("user_id", userId).eq("state", "accepted").single();
+  expect(history.error).toBeNull();
+  expect(history.data?.split_at).toBeTruthy();
+  expect(history.data?.split_revision.fields.price).toBe("125");
+  expect([history.data?.first_card_id, history.data?.second_card_id]).toEqual([null, null]);
 });
