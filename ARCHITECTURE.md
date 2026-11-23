@@ -1,0 +1,25 @@
+# 架構與資料契約
+
+Next.js App Router 在 Vercel 提供頁面與短時間 API。Supabase Auth 管理登入使用者，PostgreSQL 記錄匯入、分析與收藏。私人 Storage 以 <user-id>/<image-id> 存放原圖，下載使用登入身分或短效簽名。RLS 限定帳號範圍，複合外鍵另外禁止跨帳號關聯。
+
+| 資料 | 關聯 |
+| --- | --- |
+| auth.users | 使用者來源。新增帳號觸發七個預設分類 |
+| import_batches、analysis_jobs | 一批有多個獨立項目，每項以批次及零起算索引唯一識別 |
+| images | 同帳號同 SHA-256 唯一，重複項目可指向同一原圖 |
+| categories、cards | 每卡一個分類。draft 經人工確認成為 confirmed |
+| card_images、card_collections | 卡片與原圖、集合分別多對多 |
+| merge_suggestions | 同帳號卡片對，包含理由及 pending、accepted、rejected |
+
+## 匯入與背景分析
+
+1. 短 API 建立批次及所有 awaiting_upload 項目。簽發帳號限定、單物件、禁止覆寫的上傳憑證。瀏覽器分流上傳至私人暫存位置，圖片流量直接進 Storage。
+2. 上傳確認以批次 ID 與項目索引重試。後端驗證實際影像格式、大小及 SHA-256，不能信任用戶端聲稱的雜湊。驗證或搬移需耗時時，由後端工作分段處理。先確認正式物件可讀，再排入 queued。利用唯一索引及交易處理同時匯入，重複項目記為 duplicate。Storage 與 SQL 的中斷以可重試確認和清理暫存物件補償。批次結束上傳時填 sealed_at，逾時項改為 failed。封存交易須核對 expected_count。
+3. Supabase Cron 定時呼叫受密鑰保護的 Vercel worker。每輪預設領取 3 筆並行工作，最多 10 筆。SQL claim 以 FOR UPDATE SKIP LOCKED 分配工作，租約 90 秒。AI 請求逾時目標 25 秒，整輪目標 45 秒。使用者查詢獨立進度端點，不需連線等 AI 完成。
+4. 成功先在應用層驗證 Schema，再以當前租約提交。Sprint 1 在同一交易加入 draft 寫入及來源連結，重送不得產生第二份卡片。Sprint 0 RPC 只儲存分析輸出。第二及第三次嘗試分別等 30 及 120 秒，限流、逾時、暫時性服務異常、worker 中斷可重試。拒絕、無效輸出、不可用圖片與上傳錯誤保留具體代碼。第三次失敗為終態。人工重試以新批次項目重送，保留原紀錄並遵守分析唯一索引。
+5. 封存後仍有非終態項目為 processing。終態依失敗數顯示 completed、partial_failure 或 failed。處理中重複項目可指向既有來源並顯示該來源的有效分析進度。
+6. 合併確認以交易保存兩邊來源與集合、記錄決策，再處理原卡狀態。合併與刪除的 API 及測試列入 Sprint 1。
+
+## 服務邊界
+
+前端資料只用登入身分讀取。匯入、分析工作、來源連結與合併建議寫入由驗證過的伺服器處理。任何服務角色呼叫須先取得可信的使用者 ID，再用所有者條件查詢。分享連結、服務金鑰與圖片 OCR 原文不得進通用日誌。AI 回應視為不可信資料，文字需安全呈現，外連須檢查協定，禁止自動開啟。保留來源圖供人工確認，JSON Schema 本身只提供結構驗證。
