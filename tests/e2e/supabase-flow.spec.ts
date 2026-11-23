@@ -38,13 +38,16 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   const importPanel = page.getByRole("region", { name: "匯入截圖" });
 
   async function upload(count: number, includeInvalid = false) {
-    const original = await sharp({
-      create: { width: 8, height: 8, channels: 3, background: { r: count, g: 50, b: 20 } },
+    const original = (index: number) => sharp({
+      create: { width: 8, height: 8, channels: 3, background: { r: count, g: index, b: 20 } },
     }).png().toBuffer();
-    await importPanel.getByLabel("選擇截圖").setInputFiles(Array.from({ length: count }, (_, index) => ({
+    const bytes = includeInvalid
+      ? Array<Buffer>(count).fill(await original(0))
+      : await Promise.all(Array.from({ length: count }, (_, index) => original(index)));
+    await importPanel.getByLabel("選擇截圖").setInputFiles(bytes.map((buffer, index) => ({
       name: `image-${index}.png`,
       mimeType: "image/png",
-      buffer: includeInvalid && index === count - 1 ? Buffer.from("invalid-png") : original,
+      buffer: includeInvalid && index === count - 1 ? Buffer.from("invalid-png") : buffer,
     })));
     const errors: string[] = [];
     const capture = async (response: Response) => {
@@ -67,15 +70,20 @@ test("real private uploads, retry, review and library persistence", async ({ pag
     expect(response.status(), errors.join("\n")).toBe(200);
     const progress = await response.json();
     expect(progress.items).toHaveLength(count);
-    expect(progress.items.filter(({ state }: { state: string }) => state === "queued")).toHaveLength(1);
-    expect(progress.items.filter(({ state }: { state: string }) => state === "duplicate")).toHaveLength(count - (includeInvalid ? 2 : 1));
-    const queued = progress.items.find(({ state }: { state: string }) => state === "queued");
+    type Item = { state: string; index: number; jobId: string; imageId: string };
+    const queued = progress.items.filter(({ state }: Item) => state === "queued") as Item[];
+    expect(queued).toHaveLength(includeInvalid ? 1 : count);
+    expect(progress.items.filter(({ state }: Item) => state === "duplicate")).toHaveLength(includeInvalid ? count - 2 : 0);
     if (includeInvalid) expect(progress.items[count - 1].errorCode).toBe("invalid_image");
-    const downloaded = await service.storage.from("screenshots").download(`${userId}/${queued.imageId}`);
-    expect(downloaded.error).toBeNull();
-    if (!downloaded.data) throw new Error("Missing original");
-    expect(Buffer.from(await downloaded.data.arrayBuffer())).toEqual(original);
-    return queued as { jobId: string; imageId: string };
+    for (let offset = 0; offset < queued.length; offset += 5) {
+      await Promise.all(queued.slice(offset, offset + 5).map(async ({ index, imageId }) => {
+        const downloaded = await service.storage.from("screenshots").download(`${userId}/${imageId}`);
+        expect(downloaded.error).toBeNull();
+        if (!downloaded.data) throw new Error("Missing original");
+        expect(Buffer.from(await downloaded.data.arrayBuffer())).toEqual(bytes[index]);
+      }));
+    }
+    return queued[0];
   }
 
   const first = await upload(5, true);
@@ -129,6 +137,16 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   await expect(library.getByRole("status").filter({ hasText: "已儲存卡片" })).toBeVisible();
   const persisted = await service.from("cards").select("summary,state").eq("id", done.data).single();
   expect(persisted.data).toEqual({ summary: "重新登入後編輯", state: "confirmed" });
+
+  await library.getByLabel("自訂類別名稱").fill("咖啡筆記");
+  await library.getByRole("button", { name: "儲存自訂類別" }).click();
+  await expect(library.getByLabel("類別篩選").locator("option", { hasText: "咖啡筆記" })).toHaveCount(1);
+  await library.getByLabel("收藏集合名稱").fill("日常收藏");
+  await library.getByRole("button", { name: "儲存收藏集合" }).click();
+  await library.getByRole("checkbox", { name: "日常收藏" }).check();
+  await expect(library.getByRole("status").filter({ hasText: "已更新集合" })).toBeVisible();
+  await library.getByLabel("集合篩選").selectOption({ label: "日常收藏" });
+  await expect(library.getByRole("button", { name: /已修正的拿鐵/ })).toBeVisible();
 
   await upload(30);
   await upload(50);
