@@ -50,3 +50,19 @@
 重要欄位以一個事前標註的可見值判分，忽略大小寫、標點及空白。其他同義翻譯仍可能被計為不符。延遲含 HTTP 和結構驗證，不含截圖、排隊及資料庫。版本化證據只保留雜湊、分類、布林檢查和去敏 HTTP 結果。圖檔放在 Repository 之外。
 
 重跑時在已確認未連結帳單的環境設定 `LIVESAVE_VERIFY_GEMINI_BENCHMARK=1`、`LIVESAVE_BENCHMARK_OUTPUT`（Repository 之外的絕對目錄）及 Chromium 路徑，再執行 `node --env-file=.env.local node_modules/vitest/vitest.mjs run tests/gemini-benchmark.test.ts`。程式每次請求至少間隔 15 秒，遇 429 停止。若從同一輸出目錄重跑尚未完成的案例，使用 `LIVESAVE_BENCHMARK_RESUME=1`，程式會比對圖片與 Schema 雜湊並保留既有結果。
+
+## Sprint 4 繁體中文 Gemini 實測
+
+使用 21 張公開繁體中文網頁截圖，每類三張，移除私人資料風險。使用既有 Gemini Free Tier、正式 adapter 與同版本 JSON Schema。每張的雜湊、預期類別、判分、延遲及去敏錯誤見 `tests/fixtures/gemini-benchmark-zh-evidence.json`。公開百科頁的主題容易取得標註，使用意圖可能與實際個人截圖不同。
+
+| 指標 | 2026-11-24 實測 |
+| --- | --- |
+| 服務成功 | 3／21（14.3%）。HTTP 503 有 10 張、逾時 6 張、無 HTTP 診斷的連線失敗 2 張。 |
+| 分類正確 | 有效回覆 3／3。全樣本 3／21。 |
+| 重要欄位正確 | 有效回覆 3／3。全樣本 3／21。 |
+| 重要欄位缺漏 | 有效回覆 0／3。若將服務失敗計為缺漏，全樣本 18／21。 |
+| 模型請求延遲 | 成功請求 P50 7.970 秒，P95 15.501 秒。成功樣本只有三張。 |
+
+只有旅遊、活動和商品各取得一筆有效回覆。其餘四類的準確率無法估計。此測量保留單次請求的結果，Worker 的重試復原有獨立驗收。免費配額容許時應再以相同截圖重跑。
+
+沿用前述重跑方式並設定 `LIVESAVE_BENCHMARK_CORPUS=zh-tw`。在原始公開截圖齊備且已確認來源的受控輸出目錄，可設定 `LIVESAVE_BENCHMARK_USE_EXISTING_CAPTURES=1` 使用相同圖片。預設直接向原始頁面取圖。每次請求完成會寫出進度。中斷後使用 `LIVESAVE_BENCHMARK_RESUME=1` 保留已測結果。

@@ -1,0 +1,275 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "schemaSha256": "354a36649542353fe5426f55519de52b911359912134a56e7adf80762910abe4",
+  "corpus": "zh-tw",
+  "planned": 21,
+  "captured": 21,
+  "stoppedForQuota": false,
+  "attempted": 21,
+  "successful": 3,
+  "classificationCorrect": 3,
+  "importantFieldCorrect": 3,
+  "importantFieldMissing": 0,
+  "expectedAbsentScored": 0,
+  "expectedAbsentCorrect": 0,
+  "p50Ms": 7970,
+  "p95Ms": 15501,
+  "coverage": {
+    "class_notes": {
+      "attempted": 3,
+      "classified": 0,
+      "correctFields": 0,
+      "missingFields": 0
+    },
+    "food": {
+      "attempted": 3,
+      "classified": 0,
+      "correctFields": 0,
+      "missingFields": 0
+    },
+    "travel": {
+      "attempted": 3,
+      "classified": 1,
+      "correctFields": 1,
+      "missingFields": 0
+    },
+    "lodging": {
+      "attempted": 3,
+      "classified": 0,
+      "correctFields": 0,
+      "missingFields": 0
+    },
+    "event": {
+      "attempted": 3,
+      "classified": 1,
+      "correctFields": 1,
+      "missingFields": 0
+    },
+    "shopping": {
+      "attempted": 3,
+      "classified": 1,
+      "correctFields": 1,
+      "missingFields": 0
+    },
+    "other": {
+      "attempted": 3,
+      "classified": 0,
+      "correctFields": 0,
+      "missingFields": 0
+    }
+  },
+  "samples": [
+    {
+      "id": "zh-tw-01",
+      "category": "class_notes",
+      "sha256": "9734b1801099f2ef1f67c4ad388810c391937c6647d708a44f068aa0d384555c",
+      "failure": {
+        "code": "provider_timeout"
+      },
+      "latencyMs": 25005
+    },
+    {
+      "id": "zh-tw-02",
+      "category": "class_notes",
+      "sha256": "6b82b6584ab4ebdeb91a4bf02edb742ce39630701cf4282bee26b373f072ef6e",
+      "failure": {
+        "code": "provider_unavailable",
+        "status": 503,
+        "reason": "service_error"
+      },
+      "latencyMs": 16570
+    },
+    {
+      "id": "zh-tw-03",
+      "category": "class_notes",
+      "sha256": "a996a78780ff1b921010a774f4123cea79d9fef2fc16942d2f5c3c057aad2f9e",
+      "failure": {
+        "code": "provider_unavailable",
+        "status": 503,
+        "reason": "service_error"
+      },
+      "latencyMs": 24714
+    },
+    {
+      "id": "zh-tw-04",
+      "category": "food",
+      "sha256": "35790b57411ebf5d4fe4f8ea749ac876288d6486d25ea1a7e9cb50c3bf098318",
+      "failure": {
+        "code": "provider_unavailable"
+      },
+      "latencyMs": 10510
+    },
+    {
+      "id": "zh-tw-05",
+      "category": "food",
+      "sha256": "0de885e84be93e330087a5a54e5f3461b9d0a300730d479997a58f127cf9ec95",
+      "failure": {
+        "code": "provider_unavailable",
+        "status": 503,
+        "reason": "service_error"
+      },
+      "latencyMs": 17360
+    },
+    {
+      "id": "zh-tw-06",
+      "category": "food",
+      "sha256": "a64a25ac8d8537df73c7596347342991580d3e40f651485b8fd412f8ad671df2",
+      "failure": {
+        "code": "provider_unavailable",
+        "status": 503,
+        "reason": "service_error"
+      },
+      "latencyMs": 14058
+    },
+    {
+      "id": "zh-tw-07",
+      "category": "travel",
+      "sha256": "b1480572325c3ed226bc8b978b2aba9c360fa8b69a72102ee295de428fbcc05a",
+      "failure": {
+        "code": "provider_unavailable",
+        "status": 503,
+        "reason": "service_error"
+      },
+      "latencyMs": 20540
+    },
+    {
+      "id": "zh-tw-08",
+      "category": "travel",
+      "sha256": "3f3caabb0fca930099c724ccb145552fc52c9b96630bf6bd387e8ebfcba480bb",
+      "failure": {
+        "code": "provider_unavailable",
+        "status": 503,
+        "reason": "service_error"
+      },
+      "latencyMs": 15059
+    },
+    {
+      "id": "zh-tw-09",
+      "category": "travel",
+      "sha256": "ad0aec0fe21ec2af7432011a242c306045fd02265d188ca3114a03cafec69270",
+      "predicted": "travel",
+      "correct": true,
+      "fieldMissing": false,
+      "fieldCorrect": true,
+      "latencyMs": 15501
+    },
+    {
+      "id": "zh-tw-10",
+      "category": "lodging",
+      "sha256": "5d9aaba4d98dc437722a3332d0fce068f89334473d7e4742c568ea3fe8e21636",
+      "failure": {
+        "code": "provider_unavailable",
+        "status": 503,
+        "reason": "service_error"
+      },
+      "latencyMs": 16084
+    },
+    {
+      "id": "zh-tw-11",
+      "category": "lodging",
+      "sha256": "b2dc07d5d1ba36e3bec909eea1bf96f77394c77202d7894c08baab1ebe8e7dba",
+      "failure": {
+        "code": "provider_timeout"
+      },
+      "latencyMs": 25003
+    },
+    {
+      "id": "zh-tw-12",
+      "category": "lodging",
+      "sha256": "f73ce61b2e2cc40bfb27f3f993f46464a4bcaebaa9c3bbd533da06ab1a278eca",
+      "failure": {
+        "code": "provider_timeout"
+      },
+      "latencyMs": 25002
+    },
+    {
+      "id": "zh-tw-13",
+      "category": "event",
+      "sha256": "2609c8c82f6f3c7da42b2543f2ebdd6ac5fb3f027f9b77a67d226dece639ff7d",
+      "failure": {
+        "code": "provider_unavailable"
+      },
+      "latencyMs": 10508
+    },
+    {
+      "id": "zh-tw-14",
+      "category": "event",
+      "sha256": "9afaef904d33de7b0b969528033906e5d9f19e7fc687db3b8e71c17ec323a624",
+      "failure": {
+        "code": "provider_unavailable",
+        "status": 503,
+        "reason": "service_error"
+      },
+      "latencyMs": 2815
+    },
+    {
+      "id": "zh-tw-15",
+      "category": "event",
+      "sha256": "53dce2bf25df50ef383b3be565d6e3bd04d2dceecb97296e87a41e15041a7095",
+      "predicted": "event",
+      "correct": true,
+      "fieldMissing": false,
+      "fieldCorrect": true,
+      "latencyMs": 7970
+    },
+    {
+      "id": "zh-tw-16",
+      "category": "shopping",
+      "sha256": "77f53ef43fe74912c1afd9f7df35bb971be0f60867a7c5418fd9a757ae931ebf",
+      "failure": {
+        "code": "provider_unavailable",
+        "status": 503,
+        "reason": "service_error"
+      },
+      "latencyMs": 19829
+    },
+    {
+      "id": "zh-tw-17",
+      "category": "shopping",
+      "sha256": "6ed9516d293f57be038f2c4fbbbb6cafffe8e388b76db78090df66b023023a7e",
+      "predicted": "shopping",
+      "correct": true,
+      "fieldMissing": false,
+      "fieldCorrect": true,
+      "latencyMs": 7531
+    },
+    {
+      "id": "zh-tw-18",
+      "category": "shopping",
+      "sha256": "c72f611caa9442c355905668741110d9b489bb409051d23166d0abd5198bba00",
+      "failure": {
+        "code": "provider_timeout"
+      },
+      "latencyMs": 25002
+    },
+    {
+      "id": "zh-tw-19",
+      "category": "other",
+      "sha256": "ed723d78898fa71ce050e8ccec03e6c676408990a8760a01a6097d3d85ca3399",
+      "failure": {
+        "code": "provider_timeout"
+      },
+      "latencyMs": 25002
+    },
+    {
+      "id": "zh-tw-20",
+      "category": "other",
+      "sha256": "c50b495c46d4016d1cf550beb4db5b13bb931a849e456811c12f51482ca8a5f8",
+      "failure": {
+        "code": "provider_timeout"
+      },
+      "latencyMs": 25002
+    },
+    {
+      "id": "zh-tw-21",
+      "category": "other",
+      "sha256": "7f0751216ae0b7f59f428aac8909c5060a3c64728330e41915307d6c5ac2df0d",
+      "failure": {
+        "code": "provider_unavailable",
+        "status": 503,
+        "reason": "service_error"
+      },
+      "latencyMs": 17342
+    }
+  ]
+}
