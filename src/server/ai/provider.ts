@@ -1,3 +1,4 @@
+import type { GeminiHttpDiagnostic } from "@/contracts/gemini";
 import type { AnalysisOutput } from "@/contracts/analysis";
 import type { JobErrorCode } from "@/contracts/jobs";
 import type { imageMimeTypes } from "@/contracts/imports";
@@ -12,7 +13,11 @@ export interface AnalysisProvider {
 }
 
 export class AnalysisFailure extends Error {
-  constructor(readonly code: JobErrorCode, readonly retryAfterSeconds?: number) {
+  constructor(
+    readonly code: JobErrorCode,
+    readonly retryAfterSeconds?: number,
+    readonly diagnostic?: GeminiHttpDiagnostic,
+  ) {
     super(code);
   }
 }

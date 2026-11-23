@@ -21,10 +21,10 @@ export async function POST(request: Request) {
   const configuredInterval = Number(process.env.GEMINI_MIN_INTERVAL_SECONDS ?? "15");
   const minimumInterval = Number.isInteger(configuredInterval) ? Math.min(3600, Math.max(10, configuredInterval)) : 15;
   try {
-    const status = await runAnalysisWorker({
+    const result = await runAnalysisWorker({
       url: NEXT_PUBLIC_SUPABASE_URL, serviceKey: SUPABASE_SERVICE_ROLE_KEY, minimumInterval,
     }, new GeminiFreeProvider(GEMINI_API_KEY));
-    return Response.json({ status }, { headers });
+    return Response.json(result, { headers });
   } catch {
     return Response.json({ status: "unavailable" }, { status: 503, headers });
   }

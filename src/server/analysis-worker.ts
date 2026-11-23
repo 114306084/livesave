@@ -18,21 +18,24 @@ export async function runAnalysisWorker(
   const claim = await db.rpc("claim_next_analysis", { minimum_interval: config.minimumInterval });
   if (claim.error) throw new Error("Worker claim unavailable");
   const job = (claim.data as Claim[] | null)?.[0];
-  if (!job) return "idle";
+  if (!job) return { status: "idle" };
 
   const lease = { job_id: job.id, token: job.lease_token };
   const result = await extract(job);
   if (result instanceof AnalysisFailure) {
-    const { error } = result.code === "provider_rate_limited"
+    const { data, error } = result.code === "provider_rate_limited"
       ? await db.rpc("defer_analysis_for_quota", { ...lease, delay_seconds: result.retryAfterSeconds })
       : await db.rpc("finish_analysis_job", { ...lease, output: null, failure_code: result.code });
     if (error) throw new Error("Worker retry update unavailable");
-    return result.code === "provider_rate_limited" ? "paused" : "failure_recorded";
+    return {
+      status: !data ? "lease_expired" : result.code === "provider_rate_limited" ? "paused" : "failure_recorded",
+      failure: { code: result.code, ...result.diagnostic },
+    };
   }
 
   const { data, error } = await db.rpc("complete_analysis_with_draft", { ...lease, output: result });
   if (error) throw new Error("Worker completion unavailable");
-  return data ? "draft_created" : "lease_expired";
+  return { status: data ? "draft_created" : "lease_expired" };
 
   async function extract(job: Claim) {
     try {

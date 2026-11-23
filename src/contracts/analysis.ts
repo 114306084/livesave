@@ -25,7 +25,7 @@ export type AnalysisOutput = {
   extraction: CategoryExtraction;
 };
 
-function strictObject(properties: Record<string, object>) {
+function strictObject<Properties extends Record<string, object>>(properties: Properties) {
   return {
     type: "object",
     properties,
