@@ -33,3 +33,9 @@ Next.js App Router 在 Vercel 提供頁面與短時間 API。Supabase Auth 管�
 `POST /api/imports/:id/seal` 回傳 `SealImportResponse`，無 request body。若仍有 awaiting_upload，回傳 `uploads_pending`。客戶端可先呼叫 `POST /api/imports/:id/items/:index/abandon` 將上傳失敗項轉為終態，回應同 complete。封存和項目狀態異動由伺服器在同一批次鎖下進行，已封存的批次可安全重送 seal。可另以排程關閉逾時的暫存項目。
 
 工作項目的 `analysis` 顯示其原圖的有效分析狀態及可用 draftId。duplicate 保留項目狀態，並從同帳號同 imageId 的 canonical 工作讀取分析進度。使用者以登入身分取得原圖預覽，Storage 路徑屬於原圖列。
+
+## Sprint 2 免費排程評估
+
+完成真實 Gemini 驗收後，優先在已核准的 Supabase Free 專案以 Cron 每分鐘觸發一次，透過 pg_net POST 到既有 HTTPS worker。網址和 worker Bearer 密鑰分開存於 Vault。沿用資料庫單一有效租約、最短請求間隔、90 秒租約、配額冷卻與 fenced completion，避免重疊觸發重複消耗配額。平台配額與使用資格應先核對，停用時保留待處理項目。[Supabase Cron](https://supabase.com/docs/guides/cron) · [Vault 與 pg_net 排程](https://supabase.com/docs/guides/functions/schedule-functions)
+
+服務及配額可用時，每分鐘觸發的首件通常在下一個 tick 被領取，單工 worker 有 50 筆待辦時約需 50 個 tick。退避、冷啟動、網路失敗或免費服務休眠會增加延遲。Vercel Hobby 原生 Cron 為每日觸發且精度為一小時，可作為接受隔日處理的備案，需符合 Hobby 使用資格。[Vercel Cron 方案限制](https://vercel.com/docs/cron-jobs/usage-and-pricing)

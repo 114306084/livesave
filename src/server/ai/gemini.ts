@@ -1,8 +1,7 @@
 import "server-only";
 import { analysisInstructions, analysisOutputJsonSchema, isAnalysisOutput } from "@/contracts/analysis";
+import { geminiHttpDiagnostic, geminiModelEndpoint } from "@/contracts/gemini";
 import { AnalysisFailure, type AnalysisImage, type AnalysisProvider } from "./provider";
-
-export const geminiFreeModel = "gemini-3.5-flash-lite";
 
 function quotaDelay(response: Response) {
   const hint = response.headers.get("retry-after");
@@ -17,7 +16,7 @@ export class GeminiFreeProvider implements AnalysisProvider {
   async extract(image: AnalysisImage) {
     let response: Response;
     try {
-      response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${geminiFreeModel}:generateContent`, {
+      response = await fetch(`${geminiModelEndpoint}:generateContent`, {
         method: "POST",
         redirect: "error",
         signal: AbortSignal.timeout(25_000),
@@ -38,9 +37,12 @@ export class GeminiFreeProvider implements AnalysisProvider {
       throw new AnalysisFailure(error instanceof Error && error.name === "TimeoutError" ? "provider_timeout" : "provider_unavailable");
     }
 
-    if (response.status === 429) throw new AnalysisFailure("provider_rate_limited", quotaDelay(response));
-    if (response.status >= 500) throw new AnalysisFailure("provider_unavailable");
-    if (!response.ok) throw new AnalysisFailure("provider_refusal");
+    if (!response.ok) {
+      const error = response.status === 400 ? await response.json().catch(() => null) : null;
+      const diagnostic = geminiHttpDiagnostic(response.status, error?.error?.message);
+      if (response.status === 429) throw new AnalysisFailure("provider_rate_limited", quotaDelay(response), diagnostic);
+      throw new AnalysisFailure(response.status >= 500 ? "provider_unavailable" : "provider_refusal", undefined, diagnostic);
+    }
 
     const data = await response.json().catch(() => null);
     if (data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason === "SAFETY") {
