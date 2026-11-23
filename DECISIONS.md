@@ -9,3 +9,7 @@
 | 測試 | Vitest 驗證契約及在 PGlite PostgreSQL 套用 SQL。Playwright 驗證瀏覽器啟動。登入 JWT、簽名上傳與實際請求權限須在完整 Supabase 環境再驗。 |
 
 正式 build 使用 Next.js 的 Webpack 模式。此工作環境限制 Turbopack 在 CSS 編譯時建立內部 socket。開發伺服器沿用預設模式。
+
+## Sprint 3 Worker 排程
+
+使用 Supabase Cron 每分鐘呼叫資料庫 owner 專用函式，再透過 pg_net POST 到既有 HTTPS worker。Vault 保存端點、Bearer 密鑰、Free Tier 確認值。函式只在佇列可領取或租約需回收時觸發，worker 原有的列鎖、租約與配額冷卻仍是唯一領取門檻。正式 Migration 只建立私有函式，啟用檔需獨立由 owner 執行。[Supabase Cron](https://supabase.com/docs/guides/cron) · [Vault 排程](https://supabase.com/docs/guides/functions/schedule-functions)

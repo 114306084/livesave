@@ -24,3 +24,7 @@ npm run dev
 啟動 Web 後，在另一個終端執行 `npm run worker:local`。設定自訂本機端口時，以 `LIVESAVE_WORKER_URL` 指定完整的 localhost worker URL。每輪最多分析一張，配額不足會暫停整個分析佇列，恢復後繼續領取。瀏覽器仍可上傳及編輯既有收藏。正式環境可由獲准的排程呼叫 `POST /api/worker/analysis`，以 `Authorization: Bearer …` 傳送同一密鑰。
 
 隔離 Supabase CI 使用生成圖片驗證真實登入、私人儲存與瀏覽器操作。測試用結構化輸入經正式 SQL worker 交易建立草稿，Gemini 呼叫需另以已確認的 Free Tier 專案驗證。
+
+### Supabase Free 雲端觸發
+
+先確認部署環境與 Gemini 專案都符合免費方案。於 Supabase Vault 新增 `livesave_worker_url`（完整 HTTPS worker 路徑）、`livesave_worker_secret`（與應用端 `WORKER_SECRET` 相同的 32–256 字元英數、底線或連字號）、`livesave_worker_free_confirmed=true`。由資料庫 owner 執行 `supabase/operations/enable-worker-cron.sql` 建立固定名稱的分鐘級工作。用 Dashboard 監看工作狀態，應避免把 Vault 或 pg_net 請求佇列內容寫入日誌。可從 Cron Dashboard 停用工作。免費專案暫停或 Gemini 退避期間保留待處理項目。[Supabase 免費專案休眠](https://supabase.com/docs/guides/platform/free-project-pausing)
