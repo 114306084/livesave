@@ -7,6 +7,9 @@ create extension if not exists supabase_vault with schema vault;
 
 do $$
 begin
+  if not livesave_private.worker_secret_storage_is_private() then
+    raise exception 'Restrict app-role access to Vault and pg_net request storage before enabling LiveSave Cron';
+  end if;
   if not exists (
     select 1 from vault.decrypted_secrets
     where name = 'livesave_worker_free_confirmed' and decrypted_secret = 'true'

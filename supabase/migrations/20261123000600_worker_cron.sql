@@ -3,6 +3,26 @@ begin;
 create schema if not exists livesave_private;
 revoke all on schema livesave_private from public, anon, authenticated;
 
+-- pg_net stores headers until dispatch. Refuse to queue bearer credentials
+-- if an application role can read either secret source.
+create function livesave_private.worker_secret_storage_is_private()
+returns boolean language sql stable set search_path = ''
+as $$
+  select coalesce(to_regclass('vault.decrypted_secrets') is not null
+    and to_regclass('net.http_request_queue') is not null
+    and not exists (
+      select 1 from pg_roles
+      where rolname in ('anon', 'authenticated', 'authenticator', 'service_role')
+        and (
+          (has_schema_privilege(oid, to_regnamespace('vault'), 'USAGE')
+           and has_any_column_privilege(oid, to_regclass('vault.decrypted_secrets'), 'SELECT'))
+          or (has_schema_privilege(oid, to_regnamespace('net'), 'USAGE')
+           and has_any_column_privilege(oid, to_regclass('net.http_request_queue'), 'SELECT,UPDATE'))
+        )
+    ), false);
+$$;
+revoke all on function livesave_private.worker_secret_storage_is_private() from public, anon, authenticated, service_role;
+
 create function livesave_private.dispatch_analysis_tick()
 returns bigint
 language plpgsql
@@ -14,8 +34,7 @@ declare
   free_confirmed text;
 begin
   if not pg_catalog.pg_try_advisory_xact_lock(594832, 1) then return null; end if;
-  if pg_catalog.to_regclass('vault.decrypted_secrets') is null
-     or pg_catalog.to_regnamespace('net') is null then return null; end if;
+  if not livesave_private.worker_secret_storage_is_private() then return null; end if;
   if not exists (select 1 from public.analysis_dispatch where singleton and next_request_at <= now())
      or exists (select 1 from public.analysis_jobs where state = 'running' and lease_expires_at > now())
      or not exists (

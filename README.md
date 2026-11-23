@@ -28,3 +28,5 @@ npm run dev
 ### Supabase Free 雲端觸發
 
 先確認部署環境與 Gemini 專案都符合免費方案。於 Supabase Vault 新增 `livesave_worker_url`（完整 HTTPS worker 路徑）、`livesave_worker_secret`（與應用端 `WORKER_SECRET` 相同的 32–256 字元英數、底線或連字號）、`livesave_worker_free_confirmed=true`。由資料庫 owner 執行 `supabase/operations/enable-worker-cron.sql` 建立固定名稱的分鐘級工作。用 Dashboard 監看工作狀態，應避免把 Vault 或 pg_net 請求佇列內容寫入日誌。可從 Cron Dashboard 停用工作。免費專案暫停或 Gemini 退避期間保留待處理項目。[Supabase 免費專案休眠](https://supabase.com/docs/guides/platform/free-project-pausing)
+
+若啟用檔檢出 Vault 或 pg_net 請求佇列的應用角色讀取權限，先由資料庫 owner 審查並撤銷 Vault 的 SELECT 與 pg_net 佇列的 SELECT／UPDATE（含 PUBLIC 與繼承授權）。每次 tick 也會重新檢查；擴大的權限會暫停派送。pg_net 等待中的 HTTP 標頭只可供受信任的資料庫管理角色讀取。[pg_net 權限](https://supabase.com/docs/guides/database/extensions/pg_net)
