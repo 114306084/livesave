@@ -3,6 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page, type Response } from "@playwright/test";
 import sharp from "sharp";
 
+test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+
 const enabled = process.env.LIVESAVE_VERIFY_LOCAL_SUPABASE === "1";
 test.skip(!enabled, "Requires a disposable Supabase stack on loopback");
 
@@ -152,4 +154,18 @@ test("real private uploads, retry, review and library persistence", async ({ pag
 
   await upload(30);
   await upload(50);
+  const interrupted = await page.request.post("/api/imports", { data: { expectedCount: 1 } });
+  expect(interrupted.ok()).toBe(true);
+  const { batchId } = await interrupted.json();
+  await page.evaluate(({ id, account }) => sessionStorage.setItem(`livesave:batch:${account}`, id),
+    { id: batchId, account: userId });
+  await page.reload();
+  const restoredFile = await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: 11, g: 81, b: 90 } } }).png().toBuffer();
+  await page.getByLabel("重新選取待上傳截圖").setInputFiles({ name: "resume.png", mimeType: "image/png", buffer: restoredFile });
+  const [resumed] = await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith(`/imports/${batchId}/seal`) && response.ok()),
+    page.getByRole("button", { name: "重試待上傳圖片" }).click(),
+  ]);
+  expect((await resumed.json()).items[0].state).toBe("queued");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

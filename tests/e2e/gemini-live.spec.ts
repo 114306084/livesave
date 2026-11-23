@@ -1,11 +1,14 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
 import { analysisOutputJsonSchema, categoryFields, isAnalysisOutput } from "../../src/contracts/analysis";
 import { geminiFreeModel, geminiHttpDiagnostic, geminiModelEndpoint } from "../../src/contracts/gemini";
 import { imageMimeTypes, maxImageBytes } from "../../src/contracts/imports";
+
+test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 
 test.skip(process.env.LIVESAVE_VERIFY_LIVE_GEMINI !== "1", "Requires explicit opt-in and a confirmed unbilled Gemini project");
 
@@ -30,7 +33,8 @@ async function signIn(page: Page, email: string, password: string) {
 }
 
 test("live Gemini image and anyOf schema survive review and sign-in", async ({ page, baseURL }, testInfo) => {
-  test.setTimeout(120_000);
+  const automatic = process.env.LIVESAVE_LIVE_AUTO_CRON === "1";
+  test.setTimeout(automatic ? 420_000 : 120_000);
   const evidence: Record<string, unknown> = {
     timestamp: new Date().toISOString(),
     model: geminiFreeModel,
@@ -67,8 +71,20 @@ test("live Gemini image and anyOf schema survive review and sign-in", async ({ p
     evidence.imageSha256 = createHash("sha256").update(input).digest("hex");
     evidence.imageBytes = input.length;
 
-    // Read capability only. The worker below makes the single paid-sensitive
-    // generation request, through the exact production provider and schema.
+    const uploads = [{ name: `acceptance.${format}`, mimeType: mime, buffer: input }];
+    if (automatic) {
+      const second = await readFile(requireEnv("LIVESAVE_LIVE_SECOND_SCREENSHOT"));
+      if (!second.length || second.length > maxImageBytes || second.equals(input)) throw new Error("Use a distinct public second screenshot");
+      const details = await sharp(second).metadata();
+      const secondMime = details.format === "jpeg" ? "image/jpeg" : `image/${details.format}`;
+      if (!imageMimeTypes.some((value) => value === secondMime)) throw new Error("Unsupported second screenshot type");
+      uploads.push({ name: `acceptance-2.${details.format}`, mimeType: secondMime, buffer: second });
+      evidence.secondImageSha256 = createHash("sha256").update(second).digest("hex");
+    }
+    evidence.trigger = automatic ? "isolated-signed-minute-tick" : "manual-bearer";
+    evidence.batchSize = uploads.length;
+
+    // Read model capabilities. Generation uses the unchanged production provider and schema.
     evidence.stage = "model_metadata";
     const model = await fetch(geminiModelEndpoint, {
       headers: { "x-goog-api-key": apiKey }, redirect: "error", signal: AbortSignal.timeout(15_000),
@@ -99,29 +115,51 @@ test("live Gemini image and anyOf schema survive review and sign-in", async ({ p
     await signIn(page, email, password);
 
     const imports = page.getByRole("region", { name: "匯入截圖" });
-    await imports.getByLabel("選擇截圖").setInputFiles({ name: `acceptance.${format}`, mimeType: mime, buffer: input });
+    await imports.getByLabel("選擇截圖").setInputFiles(uploads);
     const [sealed] = await Promise.all([
       page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/seal"), { timeout: 20_000 }),
-      imports.getByRole("button", { name: "匯入 1 張" }).click(),
+      imports.getByRole("button", { name: `匯入 ${uploads.length} 張` }).click(),
     ]);
     expect(sealed.ok()).toBe(true);
     const { items } = await sealed.json();
-    expect(items.length === 1 && items[0].state === "queued").toBe(true);
+    expect(items.length === uploads.length && items.every(({ state }: { state: string }) => state === "queued")).toBe(true);
     const jobId: string = items[0].jobId;
 
     evidence.stage = "real_gemini_generation";
-    const worker = await fetch(`${app}/api/worker/analysis`, {
-      method: "POST", headers: { Authorization: `Bearer ${workerSecret}` },
-      redirect: "error", signal: AbortSignal.timeout(75_000),
-    }).catch(() => { throw new Error("Worker request failed"); });
-    const outcome = await worker.json().catch(() => null);
-    evidence.workerHttp = worker.status;
-    evidence.workerStatus = outcome?.status;
-    if (outcome?.failure) {
-      const { httpStatus, reason, code } = outcome.failure;
-      evidence.failure = { httpStatus, reason, code };
+    const tickResults: { http: number; status: string | undefined; failure?: { httpStatus?: number; reason?: string; code?: string } }[] = [];
+    evidence.ticks = tickResults;
+    let completed = false;
+    const cron = automatic ? requireEnv("WORKER_CRON_SECRET") : null;
+    if (cron === workerSecret) throw new Error("The scheduled key must be distinct");
+    for (let tick = 0; tick < (automatic ? 6 : 1); tick++) {
+      if (tick) await delay(60_000 - Date.now() % 60_000 + 200);
+      const ts = String(Math.floor(Date.now() / 1000));
+      const headers: Record<string, string> = cron ? {
+        "x-livesave-cron-time": ts,
+        "x-livesave-cron-signature": createHmac("sha256", cron).update(`livesave-analysis-cron-v1:${ts}`).digest("hex"),
+      } : { Authorization: `Bearer ${workerSecret}` };
+      const worker = await fetch(`${app}/api/worker/analysis`, {
+        method: "POST", headers, redirect: "error", signal: AbortSignal.timeout(75_000),
+      }).catch(() => { throw new Error("Worker request failed"); });
+      const outcome = await worker.json().catch(() => null);
+      const failure = outcome?.failure;
+      tickResults.push({ http: worker.status, status: outcome?.status,
+        ...(failure && { failure: { httpStatus: failure.httpStatus, reason: failure.reason, code: failure.code } }),
+      });
+      if (outcome?.status === "paused") break;
+      if (!automatic && (!worker.ok || outcome?.status !== "draft_created")) break;
+      const checked = await service.from("analysis_jobs").select("state").in("id", items.map(({ jobId }: { jobId: string }) => jobId));
+      if (checked.error || checked.data.some(({ state }) => state === "failed")) break;
+      if (checked.data.length === items.length && checked.data.every(({ state }) => state === "succeeded")) {
+        completed = true;
+        break;
+      }
     }
-    if (!worker.ok || outcome?.status !== "draft_created") throw new Error("Worker did not create a draft");
+    if (!completed) throw new Error("Worker did not successfully produce drafts for the whole batch");
+    const cards = await service.from("cards").select("id", { head: true, count: "exact" })
+      .in("origin_job_id", items.map(({ jobId }: { jobId: string }) => jobId));
+    expect(cards.count).toBe(items.length);
+    evidence.draftCount = cards.count;
     evidence.anyOfAccepted = true;
     const job = await service.from("analysis_jobs").select("state,result,image_id").eq("id", jobId).single();
     if (job.error || !job.data || job.data.state !== "succeeded") throw new Error("Could not read the completed analysis");
@@ -137,7 +175,7 @@ test("live Gemini image and anyOf schema survive review and sign-in", async ({ p
     if (expectedNull) expect(evidence.absentFieldIsNull).toBe(true);
 
     evidence.stage = "review_confirm_search_relogin";
-    await imports.getByRole("button", { name: "審核草稿" }).click();
+    await imports.getByRole("button", { name: "審核草稿" }).first().click();
     const review = page.getByRole("region", { name: "待審草稿" });
     await expect(review.getByRole("img", { name: "來源截圖 1" })).toBeVisible();
     const revisedTitle = `驗收修正 ${randomUUID()}`;
@@ -153,6 +191,7 @@ test("live Gemini image and anyOf schema survive review and sign-in", async ({ p
     await expect(library.getByRole("img", { name: "來源截圖 1" })).toBeVisible();
     const stored = await service.from("cards").select("state,title").eq("origin_job_id", jobId).single();
     expect(stored.data?.state === "confirmed" && stored.data.title === revisedTitle).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     evidence.stage = "complete";
   } finally {
     await writeFile(testInfo.outputPath("gemini-evidence.json"), JSON.stringify(evidence, null, 2) + "\n", { mode: 0o600 });

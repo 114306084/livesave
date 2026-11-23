@@ -241,6 +241,25 @@ export function ImportPanel({
 
   const pending = progress?.items.filter(({ state }) => state === "awaiting_upload") ?? [];
   const uploading = progress?.state === "uploading";
+  const hasPendingFiles = pending.length > 0 && pending.every(({ index }) => files[index]);
+
+  function reselectPendingFiles(event: ChangeEvent<HTMLInputElement>) {
+    const selected = Array.from(event.currentTarget.files ?? []);
+    setFileError("");
+    if (selected.length !== pending.length || selected.some((file) => !getFileInfo(file))) {
+      event.currentTarget.value = "";
+      setFileError(`請依待上傳項目順序選回 ${pending.length} 張 10 MiB 以下的 PNG、JPEG 或 WebP 圖片。`);
+      return;
+    }
+    const recovered = files.slice();
+    const names = filenames.slice();
+    pending.forEach(({ index }, position) => {
+      recovered[index] = selected[position];
+      names[index] = selected[position].name;
+    });
+    setFiles(recovered);
+    setFilenames(names);
+  }
 
   async function abandon(id: string) {
     await perform(async (signal) => {
@@ -258,9 +277,10 @@ export function ImportPanel({
       <h2 id="import-heading" className="text-xl font-semibold">匯入截圖</h2>
       {!uploading && !busy && (
         <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="grid gap-1 text-sm font-medium">
+          <label className="grid w-full min-w-0 gap-1 text-sm font-medium sm:w-auto">
             選擇截圖
-            <input className="input max-w-full" type="file" multiple accept={imageMimeTypes.join(",")} onChange={chooseFiles} />
+            <input className="input max-w-full" type="file" multiple accept={imageMimeTypes.join(",")} onChange={chooseFiles} aria-describedby="import-formats" />
+            <span id="import-formats" className="font-normal text-stone-600">每批最多 50 張，每張 10 MiB 以下。</span>
           </label>
           <button className="button-primary" disabled={!files.length} onClick={() => void start()}>
             匯入{files.length ? ` ${files.length} 張` : ""}
@@ -268,7 +288,9 @@ export function ImportPanel({
         </div>
       )}
       {fileError && <p role="alert" className="mt-3 text-sm text-red-800">{fileError}</p>}
-      {busy && <p role="status" className="mt-3 text-sm text-stone-600">正在處理上傳…</p>}
+      {busy && <p role="status" className="mt-3 text-sm text-stone-600">
+        {!progress || uploading ? "正在處理上傳…" : "正在更新分析狀態…"}
+      </p>}
       {(requestError || pollError) && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <p role="alert" className="text-sm text-red-800">{requestError || pollError}</p>
@@ -293,7 +315,7 @@ export function ImportPanel({
                     <span className="text-stone-600">
                       {stateLabels[state]}{state === "duplicate" && analysis ? ` · ${stateLabels[analysis.state]}` : ""}
                     </span>
-                    {error && <span className="text-red-800">{error}</span>}
+                    {error && <span className="text-red-800">{error}{(analysis?.state ?? state) === "retry_wait" && "，系統會自動重試"}</span>}
                     {imageId && (analysis?.state ?? state) === "failed" && batchId && (
                       <button className="button-secondary" disabled={busy} onClick={() => void perform(async (signal) => {
                         setProgress(await post<ImportProgress>(`${importUrl(batchId, index)}/retry`, signal));
@@ -310,13 +332,23 @@ export function ImportPanel({
       {batchId && uploading && !busy && (
         <div className="mt-3 flex flex-wrap gap-2">
           {!pending.length && <button className="button-primary" onClick={() => void perform((signal) => seal(batchId, signal))}>完成上傳</button>}
-          {pending.length > 0 && pending.every(({ index }) => files[index]) && (
+          {hasPendingFiles && (
             <button className="button-primary" onClick={() => void perform((signal) => sendItems(batchId, pending.map(({ index }) => index), signal))}>
               重試待上傳圖片
             </button>
           )}
+          {pending.length > 0 && !hasPendingFiles && (
+            <label className="grid w-full min-w-0 gap-1 text-sm font-medium">
+              重新選取待上傳截圖
+              <input className="input max-w-full" type="file" multiple accept={imageMimeTypes.join(",")}
+                onChange={reselectPendingFiles} aria-describedby="import-resume-order" />
+              <span id="import-resume-order" className="font-normal text-stone-600">依清單順序選回待上傳的圖片，再按重試。</span>
+            </label>
+          )}
           {pending.length > 0 && (
-            <button className="button-secondary" onClick={() => void abandon(batchId)}>略過待上傳圖片並完成</button>
+            <button className="button-secondary" onClick={() => {
+              if (window.confirm(`要略過 ${pending.length} 張待上傳截圖並完成批次嗎？`)) void abandon(batchId);
+            }}>略過待上傳圖片並完成</button>
           )}
         </div>
       )}

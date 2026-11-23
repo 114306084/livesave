@@ -9,3 +9,9 @@
 | 測試 | Vitest 驗證契約及在 PGlite PostgreSQL 套用 SQL。Playwright 驗證瀏覽器啟動。登入 JWT、簽名上傳與實際請求權限須在完整 Supabase 環境再驗。 |
 
 正式 build 使用 Next.js 的 Webpack 模式。此工作環境限制 Turbopack 在 CSS 編譯時建立內部 socket。開發伺服器沿用預設模式。
+
+## Sprint 4 技術決策
+
+- Worker 遇 Gemini HTTP 503 時沿用資料庫租約內的退避與重試，記錄去敏原因碼。失敗的排程分鐘已消耗，由下一個簽名分鐘接續。429 由全域配額狀態暫停。草稿依分析工作唯一化，過時的租約無法重新寫入。
+- 拆分將合併卡片的最後編輯版本及集合關聯留在同帳號可讀的審計記錄。還原的原卡之後可刪除，來源圖片及稽核版本保留。
+- 免費 Preview 採隔離 Vercel Hobby 專案。目標 Supabase Free 專案未驗收前停用正式 Cron，實際模型測試沿用已確認的 Gemini Free Tier。
