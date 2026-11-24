@@ -1,17 +1,25 @@
+import Image from "next/image";
+import { cardHighlights } from "@/contracts/organization";
+import type { PresetCategory } from "@/contracts/analysis";
 import { useEffect, useState, type FormEvent } from "react";
-import { DraftEditor } from "./review-panel";
+import { DraftEditor, fieldLabels } from "./review-panel";
 import type { BrowserSupabase } from "./workspace";
 
 type Group = { id: string; name: string; preset_key?: string | null };
-type CardListItem = { id: string; title: string; summary: string };
+type CardListItem = {
+  id: string; title: string; summary: string; category_id: string; archive_method: "manual" | "automatic" | null;
+  extracted_fields: Record<string, unknown>; card_images: { image_id: string }[];
+};
 
 const pageSize = 25;
 
-export function LibraryPanel({ client, userId, revision }: {
+export function LibraryPanel({ client, userId, revision, groupsOnly = false }: {
   client: BrowserSupabase;
   userId: string;
   revision: number;
+  groupsOnly?: boolean;
 }) {
+  const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
   const [cards, setCards] = useState<CardListItem[]>([]);
   const [categories, setCategories] = useState<Group[]>([]);
   const [collections, setCollections] = useState<Group[]>([]);
@@ -50,11 +58,13 @@ export function LibraryPanel({ client, userId, revision }: {
   }, [client, refresh]);
 
   useEffect(() => {
+    if (groupsOnly) return;
     const abort = new AbortController();
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const selection = collection ? "id,title,summary,card_collections!inner(collection_id)" : "id,title,summary";
+        const fields = "id,title,summary,category_id,archive_method,extracted_fields,card_images(image_id)";
+        const selection = collection ? `${fields},card_collections!inner(collection_id)` : fields;
         let query = client.from("cards").select(selection).eq("state", "confirmed").is("merged_into_id", null).eq("merged_archive", false);
         if (category) query = query.eq("category_id", category);
         if (collection) query = query.eq("card_collections.collection_id", collection);
@@ -74,7 +84,26 @@ export function LibraryPanel({ client, userId, revision }: {
       }
     }, 200);
     return () => { clearTimeout(timer); abort.abort(); };
-  }, [client, keyword, category, collection, page, refresh, revision]);
+  }, [client, keyword, category, collection, page, refresh, revision, groupsOnly]);
+
+  useEffect(() => {
+    const ids = [...new Set(cards.flatMap(({ card_images }) => card_images[0]?.image_id ?? []))];
+    if (!ids.length) return;
+    const abort = new AbortController();
+    async function loadThumbnails() {
+      const { data } = await client.from("images").select("id,object_path").in("id", ids).abortSignal(abort.signal);
+      if (!data?.length || abort.signal.aborted) return;
+      const signed = await client.storage.from("screenshots").createSignedUrls(data.map(({ object_path }) => object_path), 300);
+      const urls = new Map(signed.data?.map(({ path, signedUrl }) => [path, signedUrl]));
+      if (!abort.signal.aborted) setThumbnails(Object.fromEntries(data.flatMap(({ id, object_path }) => {
+        const url = urls.get(object_path);
+        return url ? [[id, url]] : [];
+      })));
+    }
+    void loadThumbnails();
+    const timer = setInterval(() => void loadThumbnails(), 240_000);
+    return () => { abort.abort(); clearInterval(timer); };
+  }, [client, cards]);
 
   useEffect(() => {
     if (!cardId) return;
@@ -133,10 +162,11 @@ export function LibraryPanel({ client, userId, revision }: {
 
   return (
     <section className="panel" aria-labelledby="library-heading">
-      <h2 className="text-xl font-semibold" id="library-heading">收藏庫</h2>
+      <h2 className="text-xl font-semibold" id="library-heading">{groupsOnly ? "分類與收藏集合" : "收藏庫"}</h2>
       {error && <p role="alert" className="mt-2 text-red-800">{error}</p>}
       {saved && <p role="status" className="mt-2 text-teal-800">{saved}</p>}
-      <div className="mt-4 grid gap-3 md:grid-cols-3">
+      {!groupsOnly && <>
+      <div className="mt-4 grid gap-3 lg:grid-cols-3">
         <label className="grid gap-1 text-sm">搜尋收藏
           <input className="input" type="search" value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(0); }} />
         </label>
@@ -155,22 +185,36 @@ export function LibraryPanel({ client, userId, revision }: {
       </div>
       <div className="mt-3 min-h-9">
         {loading ? <p role="status">正在讀取收藏…</p> : cards.length === 0 ? <p>沒有符合的收藏。</p> : (
-          <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200">
-            {cards.map((card) => (
-              <li key={card.id} className="flex gap-3 px-3 py-2">
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {cards.map((card) => {
+              const group = categories.find(({ id }) => id === card.category_id);
+              const image = thumbnails[card.card_images[0]?.image_id];
+              const keys = cardHighlights[group?.preset_key as PresetCategory] ?? [];
+              return (
+              <li key={card.id} className="flex min-w-0 items-start gap-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
                 <input
                   type="checkbox" aria-label={`選取收藏 ${card.title}`} checked={selected.includes(card.id)}
                   onChange={(event) => setSelected((ids) => event.target.checked ? [...ids, card.id] : ids.filter((id) => id !== card.id))}
                 />
-                <button className="flex-1 break-all text-left" aria-pressed={cardId === card.id} onClick={() => {
+                <button className="flex min-w-0 flex-1 gap-3 break-words rounded text-left focus-visible:outline-2 focus-visible:outline-teal-700" aria-pressed={cardId === card.id} onClick={() => {
                   setMemberships([]);
                   setCardId(card.id === cardId ? null : card.id);
                 }}>
-                  <span className="block font-medium">{card.title}</span>
-                  {card.summary && <span className="text-sm text-stone-600">{card.summary}</span>}
+                  {image && <Image className="size-16 shrink-0 rounded-lg bg-stone-200 object-cover" src={image}
+                    alt="" width={64} height={64} unoptimized referrerPolicy="no-referrer" loading="lazy" />}
+                  <span className="min-w-0">
+                    <span className="block text-xs font-medium text-teal-800">{group?.name}{card.archive_method === "automatic" ? " · 自動整理" : ""}</span>
+                    <span className="block font-semibold">{card.title}</span>
+                    {card.summary && <span className="line-clamp-2 text-sm text-stone-600">{card.summary}</span>}
+                    {keys.map((key) => {
+                      const value = card.extracted_fields[key];
+                      return typeof value === "string" && value.trim()
+                        ? <span className="block truncate text-xs text-stone-600" key={key}>{fieldLabels[key]} · {value}</span> : null;
+                    })}
+                  </span>
                 </button>
               </li>
-            ))}
+            ); })}
           </ul>
         )}
       </div>
@@ -223,11 +267,12 @@ export function LibraryPanel({ client, userId, revision }: {
           }}>刪除卡片</button>
         </>
       )}
-      <div className="mt-5 grid gap-4 border-t border-stone-200 pt-4 md:grid-cols-2">
+      </>}
+      {groupsOnly && <div className="mt-5 grid gap-4 border-t border-stone-200 pt-4 md:grid-cols-2">
         <GroupForm label="自訂類別" groups={categories.filter((group) => !group.preset_key)} busy={busy}
           onSubmit={(event) => void saveGroup(event, "categories")} />
         <GroupForm label="收藏集合" groups={collections} busy={busy} onSubmit={(event) => void saveGroup(event, "collections")} />
-      </div>
+      </div>}
     </section>
   );
 }

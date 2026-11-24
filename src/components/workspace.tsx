@@ -3,6 +3,7 @@
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { FailedAnalysis } from "./failed-analysis";
 import { ImportPanel } from "./import-panel";
 import { RelatedPanel } from "./related-panel";
 import { LibraryPanel } from "./library-panel";
@@ -107,21 +108,43 @@ export default function Workspace() {
 function SignedInWorkspace({ client, userId }: { client: BrowserSupabase; userId: string }) {
   const [draftId, setDraftId] = useState<string | null>(null);
   const [libraryRevision, setLibraryRevision] = useState(0);
-  const refreshLibrary = useCallback(() => setLibraryRevision((current) => current + 1), []);
+  const [view, setView] = useState<"library" | "inbox" | "imports" | "groups">("library");
+  const refresh = useCallback(() => setLibraryRevision((current) => current + 1), []);
+  const tabs = [
+    ["library", "收藏庫"], ["inbox", "待處理"], ["imports", "最近匯入"], ["groups", "分類與收藏集合"],
+  ] as const;
 
   return (
-    <>
-      <ImportPanel client={client} userId={userId} onDraftsChanged={refreshLibrary} onReview={(id) => {
-        setDraftId(id);
-        document.getElementById("review-heading")?.focus();
-      }} />
-      <ReviewPanel revision={libraryRevision} client={client} draftId={draftId} onReview={setDraftId} onConfirm={() => setLibraryRevision((current) => current + 1)} />
-      <RelatedPanel client={client} onChange={(id) => {
-        if (id) setDraftId(id);
-        else setDraftId(null);
-        setLibraryRevision((current) => current + 1);
-      }} />
-      <LibraryPanel client={client} userId={userId} revision={libraryRevision} />
-    </>
+    <div className="grid min-w-0 gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
+      <nav aria-label="工作區" className="flex flex-wrap gap-2 self-start rounded-xl bg-stone-100 p-2 md:grid">
+        {tabs.map(([key, label]) => (
+          <button key={key} aria-current={view === key ? "page" : undefined}
+            className={view === key ? "button-primary text-left" : "button-secondary text-left"}
+            onClick={() => setView(key)}>{label}</button>
+        ))}
+        <button className="button-secondary text-left" onClick={() => {
+          setView("imports");
+          requestAnimationFrame(() => document.getElementById("import-files")?.focus());
+        }}>批次匯入</button>
+      </nav>
+      <div className="min-w-0">
+        <div hidden={view !== "imports"}>
+          <ImportPanel client={client} userId={userId} onResults={setView} onBatchChanged={refresh} onDraftsChanged={refresh} onReview={(id) => {
+            setDraftId(id);
+            setView("inbox");
+          }} />
+        </div>
+        {view === "inbox" && (
+          <div className="grid gap-4">
+            <ReviewPanel revision={libraryRevision} client={client} draftId={draftId} onReview={setDraftId} onConfirm={refresh} />
+            <RelatedPanel client={client} onChange={(id) => { setDraftId(id ?? null); refresh(); }} />
+            <FailedAnalysis client={client} />
+          </div>
+        )}
+        {(view === "library" || view === "groups") && (
+          <LibraryPanel key={view} client={client} userId={userId} revision={libraryRevision} groupsOnly={view === "groups"} />
+        )}
+      </div>
+    </div>
   );
 }

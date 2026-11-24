@@ -50,3 +50,9 @@
 重要欄位以一個事前標註的可見值判分，忽略大小寫、標點及空白。其他同義翻譯仍可能被計為不符。延遲含 HTTP 和結構驗證，不含截圖、排隊及資料庫。版本化證據只保留雜湊、分類、布林檢查和去敏 HTTP 結果。圖檔放在 Repository 之外。
 
 重跑時在已確認未連結帳單的環境設定 `LIVESAVE_VERIFY_GEMINI_BENCHMARK=1`、`LIVESAVE_BENCHMARK_OUTPUT`（Repository 之外的絕對目錄）及 Chromium 路徑，再執行 `node --env-file=.env.local node_modules/vitest/vitest.mjs run tests/gemini-benchmark.test.ts`。程式每次請求至少間隔 15 秒，遇 429 停止。若從同一輸出目錄重跑尚未完成的案例，使用 `LIVESAVE_BENCHMARK_RESUME=1`，程式會比對圖片與 Schema 雜湊並保留既有結果。
+
+## Sprint 5 自動整理
+
+- 單元驗證識別欄位、選填 null、分類疑義、重要欄位及日期衝突。資料庫驗證租約重放、來源關聯、舊草稿、批次結果的帳號隔離和自動／人工方式。
+- 專用 Supabase Playwright 驗證 390px 收藏首頁、批次 5／30／50 張、去重與來源、故意中斷重試請求後恢復、待處理及人工確認、自動收藏及編輯、分類集合、重登和可逆合併。這組測試用明示的擷取資料套用真實交易。
+- 真實 Gemini 驗收沿用 `tests/e2e/gemini-live.spec.ts` 的 opt-in 指令和 Free Tier 限制，涵蓋自動整理及人工確認分支。隔離雲端部署待獨立 Supabase 專案與帳戶授權。

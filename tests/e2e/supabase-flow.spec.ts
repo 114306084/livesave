@@ -3,6 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page, type Response } from "@playwright/test";
 import sharp from "sharp";
 
+test.use({ viewport: { width: 390, height: 844 } });
+
 const enabled = process.env.LIVESAVE_VERIFY_LOCAL_SUPABASE === "1";
 test.skip(!enabled, "Requires a disposable Supabase stack on loopback");
 
@@ -35,9 +37,12 @@ test("real private uploads, retry, review and library persistence", async ({ pag
 
   await page.goto("/");
   await signIn(page, email, password);
+  const nav = page.getByRole("navigation", { name: "工作區" });
+  await expect(page.getByRole("region", { name: "收藏庫" })).toBeVisible();
   const importPanel = page.getByRole("region", { name: "匯入截圖" });
 
   async function upload(count: number, includeInvalid = false) {
+    await nav.getByRole("button", { name: "批次匯入" }).click();
     const original = (index: number) => sharp({
       create: { width: 8, height: 8, channels: 3, background: { r: count, g: index, b: 20 } },
     }).png().toBuffer();
@@ -94,7 +99,14 @@ test("real private uploads, retry, review and library persistence", async ({ pag
     job_id: first.jobId, token: claimed.data[0].lease_token, output: null, failure_code: "invalid_ai_output",
   });
   expect(failure.data).toBe(true);
-  await importPanel.getByRole("button", { name: "重試分析" }).first().click();
+  await nav.getByRole("button", { name: "待處理", exact: true }).click();
+  const failures = page.getByRole("region", { name: "失敗的截圖" });
+  await page.route("**/retry", (route) => route.abort());
+  await failures.getByRole("button", { name: "重試分析" }).click();
+  await expect(failures.getByRole("alert")).toContainText("無法重試");
+  await page.unroute("**/retry");
+  await failures.getByRole("button", { name: "重試分析" }).click();
+  await expect(failures.getByRole("status")).toContainText("已排入重試");
   await expect.poll(async () => {
     const { data } = await service.from("analysis_jobs").select("state").eq("id", first.jobId).single();
     return data?.state;
@@ -105,8 +117,8 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   const retry = await service.rpc("claim_analysis_jobs", { batch_limit: 1 });
   expect(retry.error).toBeNull();
   expect(retry.data[0].id).toBe(first.jobId);
-  const done = await service.rpc("complete_analysis_with_draft", {
-    job_id: first.jobId, token: retry.data[0].lease_token, output: {
+  const done = await service.rpc("complete_analysis_with_organization", {
+    reasons: ["important_field_unclear"], job_id: first.jobId, token: retry.data[0].lease_token, output: {
       title: "測試咖啡店", summary: "來源卡片",
       extraction: { category: "food", fields: { venue: "咖啡店", dish: "拿鐵", address: null, price: null, url: null } },
     },
@@ -114,12 +126,24 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   expect(done.error).toBeNull();
   expect(done.data).toBeTruthy();
 
+  await nav.getByRole("button", { name: "最近匯入" }).click();
+  await expect(importPanel.getByText("本批整理成果")).toBeVisible();
+  await importPanel.getByText("單張進度與診斷").click();
   await importPanel.getByRole("button", { name: "審核草稿" }).first().click();
   const review = page.getByRole("region", { name: "待審草稿" });
+  await expect(review.getByText("重要欄位需要核對")).toBeVisible();
+  await review.getByRole("checkbox", { name: /測試咖啡店/ }).check();
+  await review.getByLabel("待處理項目的新類別").selectOption({ label: "旅遊" });
+  await review.getByRole("button", { name: "批次改類別" }).click();
+  await expect(review.getByRole("status")).toHaveText("已重新分類 1 張草稿。");
+  await review.getByRole("button", { name: /測試咖啡店/ }).click();
+  await expect(review.getByLabel("主類別").locator("option:checked")).toHaveText("旅遊");
+  await review.getByLabel("主類別").selectOption({ label: "美食" });
   await expect(review.getByRole("img", { name: "來源截圖 1" })).toBeVisible();
   await review.getByLabel("卡片標題").fill("已修正的拿鐵");
   await review.getByRole("button", { name: "確認並收藏" }).click();
 
+  await nav.getByRole("button", { name: "收藏庫", exact: true }).click();
   const library = page.getByRole("region", { name: "收藏庫" });
   await library.getByLabel("搜尋收藏").fill("拿鐵");
   await library.getByLabel("類別篩選").selectOption({ label: "美食" });
@@ -138,11 +162,19 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   const persisted = await service.from("cards").select("summary,state").eq("id", done.data).single();
   expect(persisted.data).toEqual({ summary: "重新登入後編輯", state: "confirmed" });
 
-  await library.getByLabel("自訂類別名稱").fill("咖啡筆記");
-  await library.getByRole("button", { name: "儲存自訂類別" }).click();
+  expect((await service.from("cards").select("archive_method").eq("id", done.data).single()).data?.archive_method).toBe("manual");
+
+  await nav.getByRole("button", { name: "分類與收藏集合" }).click();
+  const groups = page.getByRole("region", { name: "分類與收藏集合" });
+  await groups.getByLabel("自訂類別名稱").fill("咖啡筆記");
+  await groups.getByRole("button", { name: "儲存自訂類別" }).click();
+  await expect(groups.getByRole("status")).toHaveText("已儲存。");
+  await groups.getByLabel("收藏集合名稱").fill("日常收藏");
+  await groups.getByRole("button", { name: "儲存收藏集合" }).click();
+  await expect(groups.getByRole("status")).toHaveText("已儲存。");
+  await nav.getByRole("button", { name: "收藏庫", exact: true }).click();
   await expect(library.getByLabel("類別篩選").locator("option", { hasText: "咖啡筆記" })).toHaveCount(1);
-  await library.getByLabel("收藏集合名稱").fill("日常收藏");
-  await library.getByRole("button", { name: "儲存收藏集合" }).click();
+  await library.getByRole("button", { name: /已修正的拿鐵/ }).click();
   const membership = library.getByRole("checkbox", { name: "日常收藏" });
   await membership.click();
   await expect(membership).toBeChecked();
@@ -150,6 +182,32 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   await library.getByLabel("集合篩選").selectOption({ label: "日常收藏" });
   await expect(library.getByRole("button", { name: /已修正的拿鐵/ })).toBeVisible();
 
-  await upload(30);
+  const automatic = await upload(30);
+  let match: { lease_token: string } | undefined;
+  for (let group = 0; group < 3 && !match; group++) {
+    const next = await service.rpc("claim_analysis_jobs", { batch_limit: 10 });
+    expect(next.error).toBeNull();
+    match = next.data?.find(({ id }: { id: string }) => id === automatic.jobId);
+  }
+  if (!match) throw new Error("The auto-archive fixture was not claimed");
+  const built = await service.rpc("complete_analysis_with_organization", {
+    job_id: automatic.jobId, token: match.lease_token, reasons: [], output: {
+      title: "自動整理的咖啡", summary: "這張直接進收藏庫",
+      extraction: { category: "food", fields: { venue: "咖啡店", dish: "黑咖啡", address: null, price: null, url: null } },
+    },
+  });
+  expect(built.error).toBeNull();
+  const archived = await service.from("cards").select("state,archive_method,review_reasons").eq("id", built.data).single();
+  expect(archived.data).toEqual({ state: "confirmed", archive_method: "automatic", review_reasons: [] });
+  await nav.getByRole("button", { name: "收藏庫", exact: true }).click();
+  await library.getByRole("button", { name: /自動整理的咖啡/ }).click();
+  await expect(library.getByLabel("卡片標題")).toHaveValue("自動整理的咖啡");
+  await library.getByLabel("卡片標題").fill("已修正自動歸檔");
+  await library.getByLabel("主類別").selectOption({ label: "其他" });
+  await library.getByRole("button", { name: "儲存卡片" }).click();
+  await expect(library.getByRole("status")).toHaveText("已儲存卡片。");
+  expect((await service.from("cards").select("archive_method,title,categories(preset_key)").eq("id", built.data).single()).data)
+    .toEqual({ archive_method: "automatic", title: "已修正自動歸檔", categories: { preset_key: "other" } });
   await upload(50);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
