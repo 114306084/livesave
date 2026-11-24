@@ -2,7 +2,7 @@
 
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ImportPanel } from "./import-panel";
 import { RelatedPanel } from "./related-panel";
 import { LibraryPanel } from "./library-panel";
@@ -107,10 +107,11 @@ export default function Workspace() {
 function SignedInWorkspace({ client, userId }: { client: BrowserSupabase; userId: string }) {
   const [draftId, setDraftId] = useState<string | null>(null);
   const [libraryRevision, setLibraryRevision] = useState(0);
+  const refreshLibrary = useCallback(() => setLibraryRevision((current) => current + 1), []);
 
   return (
     <>
-      <ImportPanel client={client} userId={userId} onReview={(id) => {
+      <ImportPanel client={client} userId={userId} onDraftsChanged={refreshLibrary} onReview={(id) => {
         setDraftId(id);
         document.getElementById("review-heading")?.focus();
       }} />

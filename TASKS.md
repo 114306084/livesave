@@ -3,6 +3,11 @@
 - Sprint 1 的登入、批次匯入、工作重試、審核與收藏已合併。50 張並行上傳、跨帳號隔離、正常登入及私人 Storage 均有隔離 Supabase 驗收。[MVP PR](https://github.com/114306084/livesave/pull/5)
 - Sprint 2 真實 Gemini 首張景點截圖已跑完 worker、七分支 Schema、草稿、修正、收藏、搜尋與重新登入。PR #6 已合併到 `e4ba293`。[真實驗收 PR](https://github.com/114306084/livesave/pull/6)
 
+## Preview 分析工作
+
+- 雲端 Preview 排隊資料曾有 JPEG 和合成 PNG 兩筆，皆為零次嘗試、無工作錯誤。舊版 Worker 接到請求後回傳 `401 unauthorized`。輪替 Preview 專用 Worker 機密並重新部署後，一次手動觸發回傳 HTTP 200 與 `draft_created`，較早排入的合成 PNG 變為 `succeeded`，嘗試一次。部署 ID 為 `dpl_7B7f9xS5os3uewiCweYbQAyttn99`。
+- 自動觸發僅限 Vercel Preview。登入並通過批次所有權檢查後，封存或讀取有待處理工作的批次會在回應後執行一次 Worker。沿用資料庫租約、配額冷卻及草稿交易。重新登入時可還原帳號最新封存批次，待審清單隨批次草稿更新。關閉所有對應批次畫面後，跨工作或退避重試需要下次安全觸發。獨立排程仍由 PR #7 驗收，正式 Cron 未啟用。
+
 ## Sprint 3
 
 | 項目 | 狀態 |

@@ -78,11 +78,12 @@ function shouldPoll(progress: ImportProgress) {
 const uploadConcurrency = 4;
 
 export function ImportPanel({
-  client, userId, onReview,
+  client, userId, onReview, onDraftsChanged,
 }: {
   client: BrowserSupabase;
   userId: string;
   onReview: (id: string) => void;
+  onDraftsChanged: () => void;
 }) {
   const sessionKey = `livesave:batch:${userId}`;
   const [batchId, setBatchId] = useState(() => readLastBatch(sessionKey));
@@ -96,6 +97,36 @@ export function ImportPanel({
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const active = useRef<AbortController | null>(null);
+  const observedDrafts = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (batchId || busy) return;
+    const controller = new AbortController();
+    async function restoreBatch() {
+      const { data } = await client.from("import_batches").select("id")
+        .eq("user_id", userId).not("sealed_at", "is", null)
+        .order("created_at", { ascending: false }).limit(1)
+        .abortSignal(controller.signal).maybeSingle();
+      if (!controller.signal.aborted && data) {
+        setBatchId((current) => current ?? data.id);
+      }
+    }
+    void restoreBatch();
+    return () => controller.abort();
+  }, [batchId, busy, client, userId]);
+
+  useEffect(() => {
+    let changed = false;
+    for (const item of progress?.items ?? []) {
+      const id = item.analysis?.draftId;
+      if (id && !observedDrafts.current.has(id)) {
+        observedDrafts.current.add(id);
+        changed = true;
+      }
+    }
+    if (changed) onDraftsChanged();
+  }, [progress, onDraftsChanged]);
+
 
   useEffect(() => {
     const controller = new AbortController();
