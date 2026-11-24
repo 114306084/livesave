@@ -3,6 +3,14 @@
 - Sprint 1 的登入、批次匯入、工作重試、審核與收藏已合併。50 張並行上傳、跨帳號隔離、正常登入及私人 Storage 均有隔離 Supabase 驗收。[MVP PR](https://github.com/114306084/livesave/pull/5)
 - Sprint 2 真實 Gemini 首張景點截圖已跑完 worker、七分支 Schema、草稿、修正、收藏、搜尋與重新登入。PR #6 已合併到 `e4ba293`。[真實驗收 PR](https://github.com/114306084/livesave/pull/6)
 
+## 2026-11-24 雲端 Preview 驗收
+
+- Supabase Free 專案 `ddneczchttvplbfspvto` 顯示 Healthy。部署基準為 GitHub `main` 的 `1ae8cf5`，已在空資料庫以單一交易套用七份既有 Migration，並從資料庫遷移紀錄讀回 `20261123000100`、`00200`、`00300`、`00400`、`00500`、`00700`、`00800`。[Supabase 專案](https://supabase.com/dashboard/project/ddneczchttvplbfspvto)
+- 雲端資料庫稽核通過。public schema 的 10 張表全數啟用 RLS，`screenshots` 與 `screenshot-staging` 均為私人儲存桶。匿名無 cards 讀權，登入角色無 worker RPC 執行權，服務角色有 worker RPC 執行權。兩個 Auth 測試帳號各自取得 7 個預設分類。用 authenticated 角色及兩個帳號的 JWT subject 在 SQL 交易內驗證跨帳號讀寫拒絕，測試資料列已回滾。
+- Supabase Auth 的 Site URL 及精確 Redirect URL 已設定為既有受保護 Preview。已讀回六個 Vercel Preview 專用環境變數，服務端金鑰採 Secret 型別。既有部署未登入時會導向 Vercel 登入。新設定必須重新部署才會生效。[Vercel Preview](https://livesave-sprint4-preview-auwlddvkk-114306084.vercel.app/)
+- 雲端端到端驗收待續。Vercel 重部署要求帳戶持有人完成電子郵件身分驗證。Preview 登入、私人圖片批次上傳、Gemini、草稿確認、收藏搜尋及重新登入尚未執行。正式 Cron 未啟用，未啟用付費服務。
+- 本機 lint、型別、build 通過。Vitest 24 項通過、2 項選用測試跳過。兩項 Playwright smoke 使用已安裝的 Chrome 通過。
+
 ## Sprint 3
 
 | 項目 | 狀態 |
