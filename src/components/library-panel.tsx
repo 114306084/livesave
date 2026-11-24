@@ -183,6 +183,12 @@ export function LibraryPanel({ client, userId, revision, groupsOnly = false }: {
           </select>
         </label>
       </div>
+      <div className="mt-4 hidden flex-wrap gap-2 lg:flex" role="group" aria-label="預設類別捷徑">
+        {categories.filter(({ preset_key }) => preset_key).map(({ id, name }) => (
+          <button key={id} aria-pressed={category === id} className="rounded-full border border-stone-200 px-3 py-2 text-sm aria-pressed:border-teal-800 aria-pressed:bg-teal-50"
+            onClick={() => { setCategory(category === id ? "" : id); setPage(0); }}>{name}</button>
+        ))}
+      </div>
       <div className="mt-3 min-h-9">
         {loading ? <p role="status">正在讀取收藏…</p> : cards.length === 0 ? <p>沒有符合的收藏。</p> : (
           <ul className="grid gap-3 lg:grid-cols-2">

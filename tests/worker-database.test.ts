@@ -10,6 +10,11 @@ it("persists quota cooldown and atomically commits a lease, draft and source", a
     for (const file of readdirSync("supabase/migrations").filter((name) => name.endsWith(".sql")).sort()) {
       await db.exec(readFileSync(`supabase/migrations/${file}`, "utf8"));
     }
+    const privileges = await db.query(`select
+      has_function_privilege('anon', 'public.complete_analysis_with_organization(uuid,uuid,jsonb,text[])', 'EXECUTE') as anonymous,
+      has_function_privilege('authenticated', 'public.complete_analysis_with_organization(uuid,uuid,jsonb,text[])', 'EXECUTE') as ordinary,
+      has_column_privilege('authenticated', 'public.cards', 'archive_method', 'UPDATE') as write_archive_method`);
+    expect(privileges.rows).toEqual([{ anonymous: false, ordinary: false, write_archive_method: false }]);
     await db.query("insert into auth.users values ($1)", [owner]);
     const batch = await db.query<{ value: { batchId: string } }>(
       "select create_import_batch($1,1) as value", [owner],

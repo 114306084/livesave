@@ -53,6 +53,7 @@ test("related screenshots merge with two original previews and split back into d
   await nav.getByRole("button", { name: "待處理", exact: true }).click();
   const suggestions = page.getByRole("region", { name: "相關截圖建議" });
   await suggestions.getByRole("button", { name: "接受合併" }).click();
+  await suggestions.getByText("合併歷史與拆分").click();
   await suggestions.getByText(/欄位來源/).click();
   await expect(suggestions.getByText("price · 待確認")).toBeVisible();
   await expect(suggestions.getByText(/｜100/)).toBeVisible();
@@ -75,6 +76,7 @@ test("related screenshots merge with two original previews and split back into d
   await expect(library.getByText("已更新集合。")).toBeVisible();
 
   await nav.getByRole("button", { name: "待處理", exact: true }).click();
+  await suggestions.getByText("合併歷史與拆分").click();
   page.once("dialog", (dialog) => void dialog.accept());
   await suggestions.getByRole("button", { name: "拆分並恢復原卡片" }).click();
   await expect(suggestions.getByText("已拆分，原卡片已恢復。")).toBeVisible();
@@ -103,7 +105,8 @@ test("related screenshots merge with two original previews and split back into d
 
   await page.reload();
   await nav.getByRole("button", { name: "待處理", exact: true }).click();
-  await page.getByRole("region", { name: "相關截圖建議" }).getByText("查看拆分前的合併版本").click();
+  await suggestions.getByText("合併歷史與拆分").click();
+  await suggestions.getByText("查看拆分前的合併版本").click();
   await expect(suggestions.getByText("拆分前集合｜合併後新增集合")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const originals = await db.from("images").select("id", { count: "exact", head: true }).eq("user_id", userId);
