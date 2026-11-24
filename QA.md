@@ -56,3 +56,5 @@
 - 單元驗證識別欄位、選填 null、分類疑義、重要欄位及日期衝突。資料庫驗證租約重放、來源關聯、舊草稿、批次結果的帳號隔離和自動／人工方式。
 - 專用 Supabase Playwright 驗證 390px 收藏首頁、批次 5／30／50 張、去重與來源、故意中斷重試請求後恢復、待處理及人工確認、自動收藏及編輯、分類集合、重登和可逆合併。這組測試用明示的擷取資料套用真實交易。
 - 真實 Gemini 驗收沿用 `tests/e2e/gemini-live.spec.ts` 的 opt-in 指令和 Free Tier 限制，涵蓋自動整理及人工確認分支。隔離雲端部署待獨立 Supabase 專案與帳戶授權。
+
+2026-11-24 在隔離 Supabase 及 Gemini Free Tier 實際分析公開景點截圖。Worker 回傳 `auto_archived`，分類為旅遊、地址符合預期、缺少日期為 null。Playwright 驗證自動收藏、編輯、搜尋、登出後再登入及原圖讀回。前一次獨立嘗試遇到 Gemini 503，Worker 記錄為可重試的服務錯誤；該嘗試未當成分類例外。成功證據見 `tests/fixtures/gemini-auto-organization-evidence.json`。
