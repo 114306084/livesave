@@ -44,6 +44,9 @@ type ProgressRow = {
   canonical_state: CanonicalAnalysis["state"] | null;
   canonical_error: JobErrorCode | null;
   draft_id: string | null;
+  organization_outcome: CanonicalAnalysis["outcome"];
+  organization_category: CanonicalAnalysis["category"];
+  card_state: "confirmed" | "draft" | null;
 };
 
 type TransitionResponse = { jobId: string; imageId?: string | null } | { error: ImportApiErrorCode };
@@ -196,7 +199,9 @@ export async function readImport(context: Context, batchId: string): Promise<Imp
       jobId: job.canonical_id,
       state: job.canonical_state,
       errorCode: job.canonical_error,
-      draftId: job.draft_id,
+      draftId: job.card_state === "draft" ? job.draft_id : null,
+      outcome: job.organization_outcome ?? (job.card_state === "draft" ? "review" : null),
+      category: job.organization_category,
     } : null,
   }));
 

@@ -12,7 +12,7 @@ const progress: ImportProgress = {
   state: "processing",
   items: [{
     index: 0, jobId: "job", imageId: "image", state: "queued", errorCode: null,
-    analysis: { jobId: "job", state: "queued", errorCode: null, draftId: null },
+    analysis: { jobId: "job", state: "queued", errorCode: null, draftId: null, outcome: null, category: null },
   }],
 };
 

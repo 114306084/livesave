@@ -9,3 +9,9 @@
 | 測試 | Vitest 驗證契約及在 PGlite PostgreSQL 套用 SQL。Playwright 驗證瀏覽器啟動。登入 JWT、簽名上傳與實際請求權限須在完整 Supabase 環境再驗。 |
 
 正式 build 使用 Next.js 的 Webpack 模式。此工作環境限制 Turbopack 在 CSS 編譯時建立內部 socket。開發伺服器沿用預設模式。
+
+## Sprint 5 自動整理
+
+- 以類別識別欄位、含糊內容、可疑重要欄位與可比較日期的衝突判斷例外。相同圖片沿用既有去重。保留未擷取到的選填值為 null。模型的逾時、429、503 與輸出格式錯誤進入原有重試或失敗流程。
+- `cards.state` 保持既有收藏可見性與可逆合併契約。`archive_method` 和 `archived_at` 記錄自動整理或使用者確認，舊資料無法判定時保留空值。`analysis_jobs` 保存分析時的處置及主類別，供批次摘要使用。卡片與原圖的關聯沿用既有 RLS。
+- 新 Preview 以既有受驗證的 Preview Worker 分支為基線。功能驗收應使用隔離的免費 Supabase，部署期間保留舊 Preview。

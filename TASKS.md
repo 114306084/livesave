@@ -3,6 +3,13 @@
 - Sprint 1 的登入、批次匯入、工作重試、審核與收藏已合併。50 張並行上傳、跨帳號隔離、正常登入及私人 Storage 均有隔離 Supabase 驗收。[MVP PR](https://github.com/114306084/livesave/pull/5)
 - Sprint 2 真實 Gemini 首張景點截圖已跑完 worker、七分支 Schema、草稿、修正、收藏、搜尋與重新登入。PR #6 已合併到 `e4ba293`。[真實驗收 PR](https://github.com/114306084/livesave/pull/6)
 
+## Sprint 5 自動整理
+
+- 新分析在租約有效時一併寫入工作結果、主類別、卡片、原圖關聯及整理決策。已存在的草稿與收藏維持原狀。自動整理和人工確認分別保留方式與時間。
+- 收藏庫為預設頁。待處理集中分類或欄位例外、相關截圖與失敗項目。最近匯入保留批次摘要、原圖進度與診斷。可從獨立頁管理分類與集合。
+- 獨立雲端 Preview 需配置隔離 Supabase Free 專案後驗收。原有 Preview 繼續提供現行流程。
+- 下一步以隔離 Preview 驗證單一真實 Gemini 批次、手動改類別、網路復原、重新登入和瀏覽器窄螢幕，再審查整合。
+
 ## Preview 分析工作
 
 - 雲端 Preview 排隊資料曾有 JPEG 和合成 PNG 兩筆，皆為零次嘗試、無工作錯誤。舊版 Worker 接到請求後回傳 `401 unauthorized`。輪替 Preview 專用 Worker 機密並重新部署後，一次手動觸發回傳 HTTP 200 與 `draft_created`，較早排入的合成 PNG 變為 `succeeded`，嘗試一次。部署 ID 為 `dpl_7B7f9xS5os3uewiCweYbQAyttn99`。

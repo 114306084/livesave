@@ -41,6 +41,33 @@ it("persists quota cooldown and atomically commits a lease, draft and source", a
     expect((await complete(second.lease_token, output)).rows[0].result).toBeNull();
     expect((await db.query("select card_id,image_id from card_images")).rows).toEqual([{ card_id: draft, image_id: second.id }]);
     expect((await db.query("select state from cards where search_text ilike '%拿鐵%'")).rows).toEqual([{ state: "draft" }]);
+    for (const reasons of [[], ["identity_missing"]]) {
+      const index = reasons.length;
+      const created = await db.query<{ batch: { batchId: string } }>("select create_import_batch($1,1) as batch", [owner]);
+      const nextBatch = created.rows[0].batch.batchId;
+      await db.query("select transition_import_item($1,$2,0,'prepare')", [owner, nextBatch]);
+      await db.query("select transition_import_item($1,$2,0,'complete',$3,'image/png',42)", [owner, nextBatch, String(index + 2).repeat(64)]);
+      await db.exec("update analysis_dispatch set next_request_at=now()");
+      const next = (await claim()).rows[0];
+      const args = [next.id, next.lease_token, JSON.stringify(output), reasons];
+      const sql = "select complete_analysis_with_organization($1,$2,$3,$4) as id";
+      await expect(db.query(sql, [...args.slice(0, 3), ["invalid"]])).rejects.toThrow();
+      const card = (await db.query<{ id: string }>(sql, args)).rows[0].id;
+      expect((await db.query(sql, args)).rows).toEqual([{ id: null }]);
+      const archived = (await db.query("select state, archive_method, review_reasons from cards where id=$1", [card])).rows[0];
+      expect(archived).toEqual({ state: index ? "draft" : "confirmed", archive_method: index ? null : "automatic", review_reasons: reasons });
+      const read = "select organization_outcome,card_state from read_import_batch($1,$2)";
+      expect((await db.query(read, [owner, nextBatch])).rows).toEqual([
+        { organization_outcome: index ? "review" : "automatic", card_state: index ? "draft" : "confirmed" },
+      ]);
+      const other = "00000000-0000-4000-8000-000000000002";
+      expect((await db.query(read, [other, nextBatch])).rows).toEqual([]);
+      if (index) await db.query("update cards set state='confirmed' where id=$1", [card]);
+      expect((await db.query("select archive_method,archived_at is not null as recorded from cards where id=$1", [card])).rows)
+        .toEqual([{ archive_method: index ? "manual" : "automatic", recorded: true }]);
+    }
+    expect((await db.query("select state, archive_method from cards where id=$1", [draft])).rows)
+      .toEqual([{ state: "draft", archive_method: null }]);
   } finally {
     await db.close();
   }

@@ -1,6 +1,8 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { AnalysisFailure, type AnalysisProvider } from "./ai/provider";
+import { isAnalysisOutput } from "@/contracts/analysis";
+import { organizationReasons } from "@/contracts/organization";
 import { verifyScreenshot } from "./screenshot";
 
 type Claim = { id: string; user_id: string; image_id: string; lease_token: string };
@@ -21,7 +23,8 @@ export async function runAnalysisWorker(
   if (!job) return { status: "idle" };
 
   const lease = { job_id: job.id, token: job.lease_token };
-  const result = await extract(job);
+  const extracted = await extract(job);
+  const result = extracted instanceof AnalysisFailure || isAnalysisOutput(extracted) ? extracted : new AnalysisFailure("invalid_ai_output");
   if (result instanceof AnalysisFailure) {
     const { data, error } = result.code === "provider_rate_limited"
       ? await db.rpc("defer_analysis_for_quota", { ...lease, delay_seconds: result.retryAfterSeconds })
@@ -33,9 +36,10 @@ export async function runAnalysisWorker(
     };
   }
 
-  const { data, error } = await db.rpc("complete_analysis_with_draft", { ...lease, output: result });
+  const reasons = organizationReasons(result);
+  const { data, error } = await db.rpc("complete_analysis_with_organization", { ...lease, output: result, reasons });
   if (error) throw new Error("Worker completion unavailable");
-  return { status: data ? "draft_created" : "lease_expired" };
+  return { status: !data ? "lease_expired" : reasons.length ? "draft_created" : "auto_archived" };
 
   async function extract(job: Claim) {
     try {

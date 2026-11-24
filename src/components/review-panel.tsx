@@ -1,8 +1,9 @@
+import { reviewReasonLabels, type ReviewReason } from "@/contracts/organization";
 import Image from "next/image";
 import { useEffect, useState, type FormEvent } from "react";
 import type { BrowserSupabase } from "./workspace";
 
-const fieldLabels: Record<string, string> = {
+export const fieldLabels: Record<string, string> = {
   course: "課程", topic: "主題", notes: "筆記", venue: "店家", dish: "餐點", address: "地址",
   price: "價格", url: "網址", destination: "目的地", place: "地點", dateText: "日期",
   property: "住宿名稱", checkInText: "入住日期", checkOutText: "退房日期",
@@ -11,7 +12,7 @@ const fieldLabels: Record<string, string> = {
 };
 
 type CardState = "draft" | "confirmed";
-type DraftSummary = { id: string; title: string };
+type DraftSummary = { id: string; title: string; review_reasons: ReviewReason[] };
 type Category = { id: string; name: string };
 type Draft = DraftSummary & { category_id: string; summary: string; extracted_fields: Record<string, unknown> };
 type Preview = { id: string; url: string | null };
@@ -56,23 +57,28 @@ export function ReviewPanel({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [bulkCategory, setBulkCategory] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
 
-  async function confirmSelected() {
+  async function updateSelected(confirm: boolean) {
     setConfirming(true);
     setError("");
     try {
-      const result = await client.from("cards").update({ state: "confirmed" })
+      const result = await client.from("cards").update({
+        ...(confirm && { state: "confirmed" }), ...(bulkCategory && { category_id: bulkCategory }),
+      })
         .in("id", selected).eq("state", "draft").is("merged_into_id", null).eq("merged_archive", false).select("id");
-      if (result.error) throw result.error;
-      setNotice(`已確認 ${result.data.length} 張草稿。`);
+      if (result.error || !result.data.length) throw result.error ?? new Error();
+      setNotice(confirm ? `已確認 ${result.data.length} 張草稿。` : `已重新分類 ${result.data.length} 張草稿。`);
       setSelected([]);
+      setBulkCategory("");
       onReview(null);
       onConfirm();
       setRefresh((current) => current + 1);
     } catch {
-      setError("無法確認所選草稿。");
+      setError("無法更新所選項目，請重新整理後再試。");
     } finally {
       setConfirming(false);
     }
@@ -82,12 +88,16 @@ export function ReviewPanel({
     const controller = new AbortController();
     async function loadDrafts() {
       try {
-        const { data, error } = await client.from("cards").select("id, title").eq("state", "draft").is("merged_into_id", null).eq("merged_archive", false)
-          .order("created_at", { ascending: false }).limit(100).abortSignal(controller.signal)
-          .overrideTypes<DraftSummary[], { merge: false }>();
+        const [{ data, error }, groups] = await Promise.all([
+          client.from("cards").select("id,title,review_reasons").eq("state", "draft").is("merged_into_id", null).eq("merged_archive", false)
+            .order("created_at", { ascending: false }).limit(100).abortSignal(controller.signal)
+            .overrideTypes<DraftSummary[], { merge: false }>(),
+          client.from("categories").select("id,name").order("name").abortSignal(controller.signal),
+        ]);
         if (controller.signal.aborted) return;
-        if (error) throw error;
+        if (error || groups.error) throw error ?? groups.error;
         setDrafts(data);
+        setCategories(groups.data);
         setError("");
       } catch {
         if (!controller.signal.aborted) setError("無法取得待審草稿，請重新整理。");
@@ -103,7 +113,7 @@ export function ReviewPanel({
         <h2 id="review-heading" tabIndex={-1} className="text-xl font-semibold">待審草稿</h2>
         <div className="flex gap-2">
           <button className="button-secondary" onClick={() => setRefresh((current) => current + 1)}>重新整理草稿</button>
-          <button className="button-primary" disabled={!selected.length || confirming} onClick={() => void confirmSelected()}>
+          <button className="button-primary" disabled={!selected.length || confirming} onClick={() => void updateSelected(true)}>
             確認所選草稿{selected.length ? `（${selected.length}）` : ""}
           </button>
         </div>
@@ -112,6 +122,17 @@ export function ReviewPanel({
       {notice && <p role="status" className="mt-3 text-sm text-teal-800">{notice}</p>}
       {!drafts && !error && <p role="status" className="mt-3 text-sm text-stone-600">正在讀取草稿…</p>}
       {drafts?.length === 0 && <p className="mt-3 text-sm text-stone-600">目前沒有待審草稿。</p>}
+      {selected.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <label className="grid gap-1 text-sm">待處理項目的新類別
+            <select className="input" value={bulkCategory} onChange={(event) => setBulkCategory(event.target.value)}>
+              <option value="">沿用原類別</option>
+              {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+          <button className="button-secondary" disabled={!bulkCategory || confirming} onClick={() => void updateSelected(false)}>批次改類別</button>
+        </div>
+      )}
       {drafts && drafts.length > 0 && (
         <ul className="mt-3 max-h-52 divide-y divide-stone-200 overflow-auto rounded-lg border border-stone-200">
           {drafts.map((draft) => (
@@ -126,7 +147,10 @@ export function ReviewPanel({
                 aria-pressed={draft.id === draftId}
                 onClick={() => { setNotice(""); onReview(draft.id); }}
               >
-                {draft.title}
+                <span className="block font-medium">{draft.title}</span>
+                <span className="block text-xs text-stone-600">
+                  {(draft.review_reasons ?? []).map((reason) => reviewReasonLabels[reason]).join(" · ") || "等待人工確認"}
+                </span>
               </button>
             </li>
           ))}

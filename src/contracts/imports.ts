@@ -1,3 +1,4 @@
+import type { PresetCategory } from "./analysis";
 import type { BatchState, JobErrorCode, JobState } from "./jobs";
 
 export const maxBatchSize = 50;
@@ -36,6 +37,8 @@ export type CanonicalAnalysis = {
   state: Extract<JobState, "queued" | "running" | "retry_wait" | "succeeded" | "failed">;
   errorCode: JobErrorCode | null;
   draftId: string | null;
+  outcome: "automatic" | "review" | null;
+  category: PresetCategory | null;
 };
 
 export function importUrl(batchId: string, itemIndex?: number) {
