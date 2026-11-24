@@ -18,3 +18,33 @@ it("separates missing identity, ambiguous values and conflicting dates", () => {
     },
   } })).toEqual(["important_field_unclear", "conflicting_dates"]);
 });
+
+it.each([
+  "2026-02-30", "入住 2026-02-30 15:00", "2024-02-29 至 2024-02-30", "1900-02-29", "2025/02/29", "29/02/2025", "02/29/2025",
+  "2026年4月31日", "31.04.2026", "04/31/2026", "February 30, 2026",
+  "12/10 暫定", "29/02/25", "2026-12-10 not yet confirmed", "2026-12-10 tentative", "04/05/2026", "２０２６－０２－３０",
+])("sends unclear date %s for review", (dateText) => {
+  expect(organizationReasons({ title: "城市路跑", summary: "", extraction: {
+    category: "event", fields: { eventName: "城市路跑", dateText, deadlineText: null, organizer: null, address: null, price: null, url: null },
+  } })).toContain("important_field_unclear");
+});
+
+it.each(["2000-02-29", "2024/2/29", "29/02/2024", "02/29/2024", "29 February 2024", "2024年2月29日", "2月29日", null])(
+  "accepts a valid or absent date (%s)", (dateText) => {
+    expect(organizationReasons({ title: "城市路跑", summary: "", extraction: {
+      category: "event", fields: { eventName: "城市路跑", dateText, deadlineText: null, organizer: null, address: null, price: null, url: null },
+    } })).toEqual([]);
+  },
+);
+
+it("does not use a generic venue as restaurant identity", () => {
+  expect(organizationReasons({ title: "午餐推薦", summary: "", extraction: {
+    category: "food", fields: { venue: "餐廳", dish: null, price: null, address: null, url: null },
+  } })).toEqual(["identity_missing", "important_field_unclear"]);
+});
+
+it.each(["價格請洽 0800", "0800-123-456", "Call +886 2 2345 6789"])("flags contact text in prices (%s)", (price) => {
+  expect(organizationReasons({ title: "旅行背包", summary: "", extraction: {
+    category: "shopping", fields: { product: "旅行背包", brand: null, seller: null, price, url: null },
+  } })).toEqual(["important_field_unclear"]);
+});

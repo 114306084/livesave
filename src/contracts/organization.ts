@@ -17,26 +17,88 @@ const identity: Record<PresetCategory, readonly string[]> = {
 
 const uncertain = /^(?:[?？—–-]+|n\/?a|未知|不詳|未辨識|無法辨識|不確定|待確認|未提供|無|unknown|unclear)$|(?:[?？]|可能是|疑似|無法確認|看不清)/iu;
 const genericTitle = /^(?:截圖|圖片|未命名|其他|螢幕截圖|screenshot|untitled)(?:\s*\d+)?$/iu;
-const fullDate = /^\d{4}-\d{2}-\d{2}$/;
+const genericVenue = /^(?:餐廳|餐館|食堂|店家|咖啡店|咖啡廳|小吃店|restaurant|caf[eé]|coffee shop)$/iu;
+const provisional = /暫定|未定|待定|待確認|尚未確定|未確定|不確定|預計|待公布|\b(?:tentative|provisional|tbd|tbc|unconfirmed|not (?:yet )?confirmed|to be (?:confirmed|announced)|subject to change)\b/iu;
+const phonePrice = /請洽|電洽|致電|詢價|電話|\b(?:call|contact|phone|tel)\b|^\s*(?:\+\d{1,3}[\s-]+|0\d)[\d()\s-]{6,}\s*$|^0\d{3,}$|^\d{3}[- ]\d{3}[- ]\d{4}$/iu;
+const months = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
+const monthName = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/iu;
+
+function validCalendarDate(year: number, month: number, day: number) {
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return day <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+}
+
+type CalendarDate = [year: number, month: number, day: number];
+
+function dateCandidates(value: string): CalendarDate[] {
+  // Use a leap year to check whether a date without a year could exist.
+  const yearFirst = value.match(/^(\d{4})(?:[-/.]|年)(\d{1,2})(?:[-/.]|月)(\d{1,2})日?$/u);
+  if (yearFirst) return [[Number(yearFirst[1]), Number(yearFirst[2]), Number(yearFirst[3])]];
+  const numeric = value.match(/^(\d{1,2})(?:[-/.]|月)(\d{1,2})(?:[-/.](\d{4}))?日?$/u);
+  if (numeric) {
+    const [, first, second, year] = numeric;
+    const candidates: CalendarDate[] = [[Number(year ?? 2000), Number(first), Number(second)]];
+    if (!value.includes("月")) candidates.push([Number(year ?? 2000), Number(second), Number(first)]);
+    return candidates;
+  }
+  const named = value.match(monthName);
+  if (!named) return [];
+  const remainder = value.replace(named[0], " ").trim();
+  const number = remainder.match(/^(\d{1,2})(?:st|nd|rd|th)?(?:[\s,]+(\d{4}))?$/iu);
+  if (!number) return [];
+  return [[Number(number[2] ?? 2000), months.indexOf(named[0].slice(0, 3).toLowerCase()) + 1, Number(number[1])]];
+}
+
+function unambiguousDate(candidates: CalendarDate[]) {
+  const valid = candidates.filter(([year, month, day]) => validCalendarDate(year, month, day));
+  if (valid.length > 1 && valid[0][1] !== valid[1][1]) return null;
+  return valid[0] ?? null;
+}
+
+function comparableDate(value: string | undefined) {
+  if (!value || !/\d{4}/u.test(value) || provisional.test(value) || uncertain.test(value)) return null;
+  const date = unambiguousDate(dateCandidates(value));
+  if (!date) return null;
+  const [year, month, day] = date;
+  return year * 10_000 + month * 100 + day;
+}
+
+function uncertainDate(value: string) {
+  if (provisional.test(value)) return true;
+  if (/\b\d{1,2}([/.-])\d{1,2}\1\d{2}\b/u.test(value)) return true;
+  const candidates = dateCandidates(value);
+  if (candidates.length) return !unambiguousDate(candidates);
+  const numericDates = value.matchAll(/(?<![\d/.])(?:\d{4}(?:[-/.]|年)\d{1,2}(?:[-/.]|月)\d{1,2}日?|\d{1,2}[-/.]\d{1,2}(?:[-/.]\d{4})?)(?![\d/.])/gu);
+  for (const [date] of numericDates) {
+    if (!unambiguousDate(dateCandidates(date))) return true;
+  }
+  return !/\d|[一二三四五六七八九十今明後]/u.test(value) && !monthName.test(value);
+}
 const dateFields = ["dateText", "deadlineText", "checkInText", "checkOutText"];
 
 export function organizationReasons(output: AnalysisOutput): ReviewReason[] {
   const { category } = output.extraction;
   const fields: Record<string, string | null> = output.extraction.fields;
+  const field = (key: string) => fields[key]?.normalize("NFKC").trim();
   const reasons = new Set<ReviewReason>();
   const title = output.title.trim();
   if (genericTitle.test(title) || uncertain.test(title) || (category === "other" && !fields.notes?.trim())) {
     reasons.add("category_unclear");
   }
-  if (!identity[category].some((key) => fields[key]?.trim() && !uncertain.test(fields[key]!.trim()))) {
+  if (!identity[category].some((key) => {
+    const value = field(key);
+    return value && !uncertain.test(value) && (key !== "venue" || !genericVenue.test(value));
+  })) {
     reasons.add("identity_missing");
   }
 
   for (const key of [...identity[category], ...dateFields, "price", "address"]) {
-    const value = fields[key]?.trim();
+    const value = field(key);
     if (value && (uncertain.test(value) ||
-      (dateFields.includes(key) && !/\d|[一二三四五六七八九十今明後]|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/iu.test(value)) ||
-      (key === "price" && !/\d|免費|免費入場|free|[一二三四五六七八九十百千萬零兩]/iu.test(value)))) {
+      (key === "venue" && genericVenue.test(value)) ||
+      (dateFields.includes(key) && uncertainDate(value)) ||
+      (key === "price" && (phonePrice.test(value) || !/\d|免費|免費入場|free|[一二三四五六七八九十百千萬零兩]/iu.test(value))))) {
       reasons.add("important_field_unclear");
     }
   }
@@ -44,9 +106,9 @@ export function organizationReasons(output: AnalysisOutput): ReviewReason[] {
   if (url && !URL.canParse(url.match(/^www\./i) ? `https://${url}` : url)) reasons.add("important_field_unclear");
   if (url && /^(?!https?:\/\/|www\.)/i.test(url)) reasons.add("important_field_unclear");
 
-  const start = fields.checkInText?.trim();
-  const end = fields.checkOutText?.trim();
-  if (start && end && fullDate.test(start) && fullDate.test(end) && start >= end) reasons.add("conflicting_dates");
+  const start = comparableDate(field("checkInText"));
+  const end = comparableDate(field("checkOutText"));
+  if (start !== null && end !== null && start >= end) reasons.add("conflicting_dates");
   return [...reasons];
 }
 

@@ -58,3 +58,11 @@
 - 真實 Gemini 驗收沿用 `tests/e2e/gemini-live.spec.ts` 的 opt-in 指令和 Free Tier 限制，涵蓋自動整理及人工確認分支。隔離雲端部署待獨立 Supabase 專案與帳戶授權。
 
 2026-11-24 在隔離 Supabase 及 Gemini Free Tier 實際分析公開景點截圖。Worker 回傳 `auto_archived`，分類為旅遊、地址符合預期、缺少日期為 null。Playwright 驗證自動收藏、編輯、搜尋、登出後再登入及原圖讀回。前一次獨立嘗試遇到 Gemini 503，Worker 記錄為可重試的服務錯誤；該嘗試未當成分類例外。成功證據見 `tests/fixtures/gemini-auto-organization-evidence.json`。
+
+### Sprint 5 安全修補與應用程式回復
+
+- 規則送審無法辨識的通用店名、日期暫定語句、可判定的無效公曆日期、存在兩種有效月日解讀的數字日期，以及電話或聯絡字樣混入的價格。測試含世紀閏年、年在首位、日／月在首位、中文年月日、英文月份及全形數字。擷取欄位保持原文，未提供的選填欄位保持 null。合理外觀的錯類、抄錯內容和漏抄仍需對照原圖或以人工標註資料量測。
+- 30／50 張終態驗收使用合成 PNG、Schema 驗證及受控擷取（mock／non-Gemini）。用實際租約與完成 RPC 逐項斷言成功自動收藏、成功送審或明確失敗。預期分布依序為 18／6／6 和 30／10／10。測試從批次讀取 RPC 核對每張的終態及卡片狀態。
+- 回復策略採切回舊版應用程式及 Worker，資料庫保留附加欄位與相容 RPC。切換前停止新版派送並等現有租約完成或到期，再切換同一環境的應用與 Worker。新版已自動歸檔的卡片仍為已確認，舊版可讀原圖、編輯卡片，並沿用舊 RPC 建立草稿。切回新版後核對舊版寫入、卡片歸檔方式與時間、原圖關聯及佇列。保留自動歸檔原始處置與後續人工編輯。
+- 重跑瀏覽器回復演練時，以 #13 的 `6bb973b` 建置舊版，另以待驗證的 Sprint 5 版本建置新版。兩版共用專用 loopback Supabase，起始只套用 #13 的 migrations，Worker 使用受控擷取。設定既有本機測試 Supabase 環境值、`LIVESAVE_UPGRADE_LEGACY_URL`、`LIVESAVE_UPGRADE_DATABASE_URL`，備妥 `psql`，執行 `npm run test:e2e -- tests/e2e/sprint5-upgrade.spec.ts`。該測試會先以舊版建立原圖與草稿，原地套用 `20261124000100`，再切換新版、舊版和新版查驗結果。每次重跑使用新的隔離堆疊。
+- 2026-11-24 本機重驗通過 lint、TypeScript、57 項 Vitest、兩版 production build、隔離 Supabase JWT／Storage 測試、回復演練及另外 4 項 Playwright。全部 30／50 張的終態符合上述分布。舊版能在收藏庫讀取原圖並編輯新版自動歸檔的卡，且能以舊 RPC 繼續產生草稿。舊版匯入明細仍可能對已確認卡片顯示草稿入口，回復期間從收藏庫開啟該卡。
