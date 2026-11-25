@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page, type Response } from "@playwright/test";
 import sharp from "sharp";
+import { isAnalysisOutput } from "../../src/contracts/analysis";
+import { organizationReasons } from "../../src/contracts/organization";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -88,10 +90,12 @@ test("real private uploads, retry, review and library persistence", async ({ pag
         expect(Buffer.from(await downloaded.data.arrayBuffer())).toEqual(bytes[index]);
       }));
     }
-    return queued[0];
+    const batchId = new URL(response.url()).pathname.split("/").at(-2);
+    if (!batchId) throw new Error("Missing sealed batch ID");
+    return { batchId, queued };
   }
 
-  const first = await upload(5, true);
+  const { queued: [first] } = await upload(5, true);
   const claimed = await service.rpc("claim_next_analysis", { minimum_interval: 10 });
   expect(claimed.error).toBeNull();
   expect(claimed.data[0].id).toBe(first.jobId);
@@ -182,22 +186,69 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   await library.getByLabel("集合篩選").selectOption({ label: "日常收藏" });
   await expect(library.getByRole("button", { name: /已修正的拿鐵/ })).toBeVisible();
 
-  const automatic = await upload(30);
-  let match: { lease_token: string } | undefined;
-  for (let group = 0; group < 3 && !match; group++) {
-    const next = await service.rpc("claim_analysis_jobs", { batch_limit: 10 });
-    expect(next.error).toBeNull();
-    match = next.data?.find(({ id }: { id: string }) => id === automatic.jobId);
+  async function finishControlledBatch(count: number) {
+    const { batchId, queued } = await upload(count);
+    const indexes = new Map(queued.map(({ jobId, index }) => [jobId, index]));
+    const cards = new Map<number, string>();
+    const expected = { automatic: 0, review: 0, failed: 0 };
+
+    // Controlled extraction, using real leases and completion RPCs without Gemini or timed dispatch.
+    while (indexes.size) {
+      const claims = await service.rpc("claim_analysis_jobs", { batch_limit: 10 });
+      expect(claims.error).toBeNull();
+      expect(claims.data?.length).toBeGreaterThan(0);
+      for (const claim of claims.data) {
+        const index = indexes.get(claim.id);
+        if (index === undefined) throw new Error("Expected a disposable queue containing only this batch");
+        indexes.delete(claim.id);
+        const lease = { job_id: claim.id, token: claim.lease_token };
+        if (index % 5 === 4) {
+          const failure = await service.rpc("finish_analysis_job", { ...lease, output: null, failure_code: "invalid_ai_output" });
+          expect(failure.error).toBeNull();
+          expect(failure.data).toBe(true);
+          expected.failed++;
+          continue;
+        }
+        const review = index % 5 === 3;
+        const title = count === 30 && index === 0 ? "自動整理的咖啡" : `測試活動 ${count}-${index}`;
+        const output = {
+          title, summary: "受控擷取測試",
+          extraction: { category: "event", fields: {
+            eventName: title, organizer: null, dateText: review ? "12/10 暫定" : "2024-02-29",
+            deadlineText: null, address: null, price: null, url: null,
+          } },
+        };
+        if (!isAnalysisOutput(output)) throw new Error("Invalid controlled extraction");
+        const reasons = organizationReasons(output);
+        expect(reasons).toEqual(review ? ["important_field_unclear"] : []);
+        const result = await service.rpc("complete_analysis_with_organization", { ...lease, reasons, output });
+        expect(result.error).toBeNull();
+        expect(result.data).toBeTruthy();
+        cards.set(index, result.data);
+        expected[review ? "review" : "automatic"]++;
+      }
+    }
+    const terminal = await service.rpc("read_import_batch", { p_user: userId, p_batch: batchId });
+    expect(terminal.error).toBeNull();
+    expect(terminal.data).toHaveLength(count);
+    for (const item of terminal.data) {
+      const review = item.item_index % 5 === 3;
+      const failed = item.item_index % 5 === 4;
+      expect(item).toMatchObject({
+        sealed: true,
+        job_state: failed ? "failed" : "succeeded",
+        canonical_state: failed ? "failed" : "succeeded",
+        organization_outcome: failed ? null : review ? "review" : "automatic",
+        card_state: failed ? null : review ? "draft" : "confirmed",
+      });
+    }
+    expect(expected).toEqual({ automatic: count * 3 / 5, review: count / 5, failed: count / 5 });
+    return cards;
   }
-  if (!match) throw new Error("The auto-archive fixture was not claimed");
-  const built = await service.rpc("complete_analysis_with_organization", {
-    job_id: automatic.jobId, token: match.lease_token, reasons: [], output: {
-      title: "自動整理的咖啡", summary: "這張直接進收藏庫",
-      extraction: { category: "food", fields: { venue: "咖啡店", dish: "黑咖啡", address: null, price: null, url: null } },
-    },
-  });
-  expect(built.error).toBeNull();
-  const archived = await service.from("cards").select("state,archive_method,review_reasons").eq("id", built.data).single();
+
+  const autoId = (await finishControlledBatch(30)).get(0);
+  if (!autoId) throw new Error("Missing automatic card");
+  const archived = await service.from("cards").select("state,archive_method,review_reasons").eq("id", autoId).single();
   expect(archived.data).toEqual({ state: "confirmed", archive_method: "automatic", review_reasons: [] });
   await nav.getByRole("button", { name: "收藏庫", exact: true }).click();
   await library.getByRole("button", { name: /自動整理的咖啡/ }).click();
@@ -206,8 +257,8 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   await library.getByLabel("主類別").selectOption({ label: "其他" });
   await library.getByRole("button", { name: "儲存卡片" }).click();
   await expect(library.getByRole("status")).toHaveText("已儲存卡片。");
-  expect((await service.from("cards").select("archive_method,title,categories(preset_key)").eq("id", built.data).single()).data)
+  expect((await service.from("cards").select("archive_method,title,categories(preset_key)").eq("id", autoId).single()).data)
     .toEqual({ archive_method: "automatic", title: "已修正自動歸檔", categories: { preset_key: "other" } });
-  await upload(50);
+  await finishControlledBatch(50);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
