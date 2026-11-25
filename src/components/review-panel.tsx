@@ -7,6 +7,7 @@ export const fieldLabels: Record<string, string> = {
   course: "課程", topic: "主題", notes: "筆記", venue: "店家", dish: "餐點", address: "地址",
   price: "價格", url: "網址", destination: "目的地", place: "地點", dateText: "日期",
   property: "住宿名稱", checkInText: "入住日期", checkOutText: "退房日期",
+  officialUrl: "網站原始網址", bookingUrl: "訂房原始網址", startDateTime: "活動開始（含時差）", endDateTime: "活動結束（含時差）",
   eventName: "活動名稱", organizer: "主辦方", deadlineText: "截止日期",
   product: "商品", brand: "品牌", seller: "賣家",
 };

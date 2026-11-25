@@ -58,3 +58,7 @@
 - 真實 Gemini 驗收沿用 `tests/e2e/gemini-live.spec.ts` 的 opt-in 指令和 Free Tier 限制，涵蓋自動整理及人工確認分支。隔離雲端部署待獨立 Supabase 專案與帳戶授權。
 
 2026-11-24 在隔離 Supabase 及 Gemini Free Tier 實際分析公開景點截圖。Worker 回傳 `auto_archived`，分類為旅遊、地址符合預期、缺少日期為 null。Playwright 驗證自動收藏、編輯、搜尋、登出後再登入及原圖讀回。前一次獨立嘗試遇到 Gemini 503，Worker 記錄為可重試的服務錯誤；該嘗試未當成分類例外。成功證據見 `tests/fixtures/gemini-auto-organization-evidence.json`。
+
+## Sprint 6 智慧操作
+
+隔離 Supabase 的 390px Chromium 測試驗證 Google Maps 新分頁交接及中文編碼、住宿原始連結和外部網域確認、日期不明時的手動確認、Google Calendar UTC 預填及下載 .ics。地圖交接測試攔截外站回應，避免依賴第三方網路。單元測試另外涵蓋假冒網址、同名店家及地址不足、跨時區、日期歧義、全天事件和 iCalendar 文字跳脫。AI Schema 擴充以合約測試驗證，真實 Gemini 及實機行事曆驗收另列。

@@ -2,6 +2,7 @@ import Image from "next/image";
 import { cardHighlights } from "@/contracts/organization";
 import type { PresetCategory } from "@/contracts/analysis";
 import { useEffect, useState, type FormEvent } from "react";
+import { SmartActions } from "./smart-actions";
 import { DraftEditor, fieldLabels } from "./review-panel";
 import type { BrowserSupabase } from "./workspace";
 
@@ -160,6 +161,13 @@ export function LibraryPanel({ client, userId, revision, groupsOnly = false }: {
     }
   }
 
+  function actionCard(card: CardListItem) {
+    const category = categories.find(({ id }) => id === card.category_id)?.preset_key as PresetCategory | undefined;
+    return { id: card.id, fields: card.extracted_fields, category: category ?? null, imageIds: card.card_images.map(({ image_id }) => image_id) };
+  }
+
+  const openedCard = cards.find(({ id }) => id === cardId);
+
   return (
     <section className="panel" aria-labelledby="library-heading">
       <h2 className="text-xl font-semibold" id="library-heading">{groupsOnly ? "分類與收藏集合" : "收藏庫"}</h2>
@@ -202,6 +210,7 @@ export function LibraryPanel({ client, userId, revision, groupsOnly = false }: {
                   type="checkbox" aria-label={`選取收藏 ${card.title}`} checked={selected.includes(card.id)}
                   onChange={(event) => setSelected((ids) => event.target.checked ? [...ids, card.id] : ids.filter((id) => id !== card.id))}
                 />
+                <div className="grid min-w-0 flex-1 gap-2">
                 <button className="flex min-w-0 flex-1 gap-3 break-words rounded text-left focus-visible:outline-2 focus-visible:outline-teal-700" aria-pressed={cardId === card.id} onClick={() => {
                   setMemberships([]);
                   setCardId(card.id === cardId ? null : card.id);
@@ -219,6 +228,12 @@ export function LibraryPanel({ client, userId, revision, groupsOnly = false }: {
                     })}
                   </span>
                 </button>
+                <SmartActions card={actionCard(card)} primary openDetails={() => {
+                  setMemberships([]);
+                  setCardId(card.id);
+                  requestAnimationFrame(() => document.getElementById("smart-action-details")?.focus());
+                }} />
+                </div>
               </li>
             ); })}
           </ul>
@@ -245,6 +260,9 @@ export function LibraryPanel({ client, userId, revision, groupsOnly = false }: {
       )}
       {cardId && (
         <>
+          {openedCard && <div id="smart-action-details" tabIndex={-1} className="mt-4">
+            <SmartActions key={cardId} card={actionCard(openedCard)} />
+          </div>}
           <DraftEditor key={cardId} client={client} id={cardId} state="confirmed" onSaved={() => {
             setSaved("已儲存卡片。");
             setRefresh((current) => current + 1);
