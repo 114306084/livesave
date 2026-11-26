@@ -6,17 +6,13 @@ import {
   type SignUploadRequest, type SignUploadResponse,
 } from "@/contracts/imports";
 import { categoryNames } from "@/contracts/organization";
-import type { BatchState, JobErrorCode, JobState } from "@/contracts/jobs";
+import { itemProgressLabel } from "@/contracts/import-progress";
+import type { BatchState, JobErrorCode } from "@/contracts/jobs";
 import type { BrowserSupabase } from "./workspace";
 
 const batchLabels: Record<BatchState, string> = {
   uploading: "等待上傳完成", processing: "分析中", completed: "處理完成",
   partial_failure: "部分失敗", failed: "批次失敗",
-};
-
-const stateLabels: Record<JobState, string> = {
-  awaiting_upload: "等待上傳", queued: "排隊中", running: "分析中", retry_wait: "等待重試",
-  succeeded: "分析完成", failed: "處理失敗", duplicate: "完全重複",
 };
 
 export const errorLabels: Record<JobErrorCode | ImportApiErrorCode, string> = {
@@ -64,7 +60,7 @@ function getFileInfo(file: File): SignUploadRequest | null {
 
 function readLastBatch(key: string) {
   try {
-    return sessionStorage.getItem(key);
+    return localStorage.getItem(key) ?? sessionStorage.getItem(key);
   } catch {
     return null;
   }
@@ -90,7 +86,7 @@ export function ImportPanel({
 }) {
   const sessionKey = `livesave:batch:${userId}`;
   const [batchId, setBatchId] = useState(() => readLastBatch(sessionKey));
-  const [recent, setRecent] = useState<{ id: string; created_at: string; expected_count: number }[]>([]);
+  const [recent, setRecent] = useState<{ id: string; created_at: string; expected_count: number; sealed_at: string | null }[]>([]);
   const [historyError, setHistoryError] = useState("");
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [progress, setProgress] = useState<ImportProgress | null>(null);
@@ -107,7 +103,7 @@ export function ImportPanel({
 
   useEffect(() => {
     const abort = new AbortController();
-    void client.from("import_batches").select("id,created_at,expected_count").eq("user_id", userId)
+    void client.from("import_batches").select("id,created_at,expected_count,sealed_at").eq("user_id", userId)
       .order("created_at", { ascending: false }).limit(10).abortSignal(abort.signal).then(({ data, error }) => {
         if (abort.signal.aborted) return;
         if (error) { setHistoryError("無法載入最近匯入。"); return; }
@@ -125,7 +121,7 @@ export function ImportPanel({
     setFilenames([]);
     setItemErrors({});
     setBatchId(id);
-    try { sessionStorage.setItem(sessionKey, id); } catch { /* Navigation is still available. */ }
+    try { localStorage.setItem(sessionKey, id); } catch { /* Navigation is still available. */ }
   }
 
   useEffect(() => {
@@ -148,19 +144,34 @@ export function ImportPanel({
   }, []);
 
   useEffect(() => {
+    function reconnect() {
+      setRefresh((value) => value + 1);
+      setHistoryRefresh((value) => value + 1);
+    }
+    window.addEventListener("online", reconnect);
+    return () => window.removeEventListener("online", reconnect);
+  }, []);
+
+  useEffect(() => {
     if (!batchId || busy) return;
     const poll = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function readProgress(id: string) {
       try {
-        const data = await api<ImportProgress>(importUrl(id), { signal: poll.signal });
+        const data = await api<ImportProgress>(importUrl(id), { signal: AbortSignal.any([poll.signal, AbortSignal.timeout(15000)]) });
         if (poll.signal.aborted) return;
         setProgress(data);
         setPollError("");
         if (shouldPoll(data)) timer = setTimeout(() => void readProgress(id), 2500);
       } catch (error) {
         if (!poll.signal.aborted) {
-          setPollError(describeError(error));
+          if (error instanceof ImportError && error.code === "not_found") {
+            try { localStorage.removeItem(sessionKey); sessionStorage.removeItem(sessionKey); } catch { /* History remains available. */ }
+            setProgress(null);
+            setBatchId(null);
+            return;
+          }
+          setPollError(navigator.onLine ? describeError(error) : "目前離線，連線後會重新載入此批次。");
           if (!(error instanceof ImportError) || error.code === "temporary_failure") {
             timer = setTimeout(() => void readProgress(id), 5000);
           }
@@ -172,7 +183,7 @@ export function ImportPanel({
       poll.abort();
       clearTimeout(timer);
     };
-  }, [batchId, busy, refresh]);
+  }, [batchId, busy, refresh, sessionKey]);
 
   function chooseFiles(event: ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.currentTarget.files ?? []);
@@ -268,7 +279,7 @@ export function ImportPanel({
         "/api/imports", signal, { expectedCount: files.length },
       );
       try {
-        sessionStorage.setItem(sessionKey, id);
+        localStorage.setItem(sessionKey, id);
       } catch { /* Progress remains available for the current view. */ }
       setBatchId(id);
       setFilenames(files.map(({ name }) => name));
@@ -283,10 +294,16 @@ export function ImportPanel({
     });
   }
 
+  const finishedCount = progress?.items.filter(({ state }) => ["succeeded", "failed", "duplicate"].includes(state)).length ?? 0;
+  const effectiveStates = progress?.items.map(({ analysis, state }) => analysis?.state ?? state) ?? [];
+  const waitingLabel = effectiveStates.includes("running") ? "分析中"
+    : progress?.items.some(({ analysis }) => analysis?.state === "retry_wait" &&
+      analysis.errorCode === "provider_rate_limited") ? "配額暫停"
+      : effectiveStates.includes("retry_wait") ? "等待重試" : "排隊中";
   const settled = progress && progress.state !== "uploading" && !shouldPoll(progress);
   const resultItems = progress?.items.filter(({ state }) => state !== "duplicate") ?? [];
   const automatic = resultItems.filter(({ analysis }) => analysis?.outcome === "automatic").length;
-  const review = resultItems.filter(({ analysis }) => analysis?.outcome === "review").length;
+  const review = resultItems.filter(({ analysis }) => analysis?.draftId).length;
   const failed = resultItems.filter(({ state }) => state === "failed").length;
   const duplicates = (progress?.items.length ?? 0) - resultItems.length;
   const grouped = Object.groupBy(resultItems, ({ analysis }) => analysis?.category ?? "uncategorized");
@@ -328,6 +345,7 @@ export function ImportPanel({
   return (
     <section aria-labelledby="import-heading" className="panel">
       <h2 id="import-heading" className="text-xl font-semibold">匯入截圖</h2>
+      <p className="mt-2 text-sm text-stone-600">批次進度會保留。Preview 的分析由開啟頁面時的請求推進。關閉網站後，尚未完成的工作可能等到你再次開啟才繼續。</p>
       {!uploading && !busy && (
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <label className="grid gap-1 text-sm font-medium">
@@ -348,8 +366,8 @@ export function ImportPanel({
         <select className="input" disabled={busy} value={recent.some(({ id }) => id === batchId) ? batchId! : ""}
           onChange={(event) => chooseBatch(event.target.value)}>
           <option value="" disabled>選擇批次</option>
-          {recent.map(({ id, created_at, expected_count }) => <option key={id} value={id}>
-            {new Intl.DateTimeFormat("zh-TW", { dateStyle: "short", timeStyle: "short" }).format(new Date(created_at))} · {expected_count} 張
+          {recent.map(({ id, created_at, expected_count, sealed_at }) => <option key={id} value={id}>
+            {new Intl.DateTimeFormat("zh-TW", { dateStyle: "short", timeStyle: "short" }).format(new Date(created_at))} · {expected_count} 張{!sealed_at && " · 尚待上傳"}
           </option>)}
         </select>
       </label>}
@@ -364,9 +382,10 @@ export function ImportPanel({
       {progress && (
         <div className="mt-5">
           <div className="flex justify-between gap-2 text-sm font-medium" aria-live="polite">
-            <span>{batchLabels[progress.state]}</span>
-            <span>{progress.items.filter(({ state }) => ["succeeded", "failed", "duplicate"].includes(state)).length} / {progress.items.length} 張</span>
+            <span>{progress.state === "processing" ? waitingLabel : batchLabels[progress.state]}</span>
+            <span>{finishedCount} / {progress.items.length} 張</span>
           </div>
+          <progress aria-label="批次完成張數" className="mt-2 w-full accent-teal-800" max={progress.items.length} value={finishedCount} />
           {settled && (
             <div className="my-4 rounded-xl bg-teal-50 p-4 text-sm text-teal-950">
               <h3 className="font-semibold">本批整理成果</h3>
@@ -390,7 +409,8 @@ export function ImportPanel({
           <details open={!settled} className="mt-2">
             <summary className="cursor-pointer text-sm font-medium">單張進度與診斷</summary>
           <ul className="mt-2 max-h-80 divide-y divide-stone-200 overflow-auto rounded-lg border border-stone-200">
-            {progress.items.map(({ index, state, errorCode, jobId, analysis, imageId }) => {
+            {progress.items.map((item) => {
+              const { index, state, errorCode, jobId, analysis, imageId } = item;
               const failure = errorCode ?? analysis?.errorCode;
               const error = itemErrors[index] || (failure && errorLabels[failure]);
               const draftId = analysis?.draftId;
@@ -399,7 +419,7 @@ export function ImportPanel({
                   <span className="min-w-0 break-all">{filenames[index] ?? `第 ${index + 1} 張`}</span>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-stone-600">
-                      {stateLabels[state]}{state === "duplicate" && analysis ? ` · ${stateLabels[analysis.state]}` : ""}
+                      {itemProgressLabel(item)}
                     </span>
                     {error && <span className="text-red-800">{error}</span>}
                     {imageId && (analysis?.state ?? state) === "failed" && batchId && (

@@ -3,6 +3,14 @@
 - Sprint 1 的登入、批次匯入、工作重試、審核與收藏已合併。50 張並行上傳、跨帳號隔離、正常登入及私人 Storage 均有隔離 Supabase 驗收。[MVP PR](https://github.com/114306084/livesave/pull/5)
 - Sprint 2 真實 Gemini 首張景點截圖已跑完 worker、七分支 Schema、草稿、修正、收藏、搜尋與重新登入。PR #6 已合併到 `e4ba293`。[真實驗收 PR](https://github.com/114306084/livesave/pull/6)
 
+## Reliability & Core UX
+
+- 已恢復本機 Sprint 6 3187。用隔離 Supabase 驗證三張示範卡片、重整、登出與重新登入。重啟步驟見 QA.md。
+- 批次選取按帳號保留，連線恢復後重新讀取。配額暫停、待確認、已收藏和重複顯示個別狀態。Preview 的 Worker 仍由頁面請求推進。
+- 收藏庫新增手機分類捷徑和全半形、空白正規化搜尋。搜尋 Migration 用於隔離驗收，待批准後評估部署。
+- 繁中七類 Gemini 評測分開統計服務成功、分類、欄位和錯誤自動歸檔。受控測試和真實模型驗收分開保存。
+- Sprint 5／6 仍為 Draft。既有雲端資料庫及 Relwise 維持原狀。
+
 ## Sprint 6 智慧操作
 
 - 美食與旅遊保留可識別的 Google Maps 原連結。產生搜尋連結需要可辨識名稱及足夠地址。

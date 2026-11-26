@@ -1,6 +1,6 @@
 import type { PresetCategory } from "../../src/contracts/analysis";
 
-type Case = {
+export type Case = {
   slug: string;
   category: PresetCategory;
   field: string;

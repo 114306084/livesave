@@ -70,3 +70,31 @@
 ## Sprint 6 智慧操作
 
 隔離 Supabase 的 390px Chromium 測試驗證 Google Maps 新分頁交接及中文編碼、住宿原始連結和外部網域確認、日期不明時的手動確認、Google Calendar UTC 預填及下載 .ics。地圖交接測試攔截外站回應，避免依賴第三方網路。單元測試另外涵蓋假冒網址、同名店家及地址不足、跨時區、日期歧義、全天事件和 iCalendar 文字跳脫。AI Schema 擴充以合約測試驗證，真實 Gemini 及實機行事曆驗收另列。
+
+## Reliability & Core UX
+
+### P0 本機恢復
+
+2026-11-26 發現 3187 無程序監聽，前次位於 `/private/tmp` 的程式副本、服務資料和日誌也已消失。這是連線層的失敗。重建持久且僅允許本機使用者讀取的隔離 Supabase 與 Next.js 環境後，Chromium 驗證 Auth、三張示範卡片、重整、登出與重新登入。
+
+可重現步驟如下。以專案外的持久路徑建立一份隔離的 `supabase/` 副本，設定專用 `project_id`，從該副本的上一層啟動本機服務，並把輸出保存在私人目錄。以下使用 Supabase CLI 3.2.0 native 模式，啟動輸出包含本機連線設定，請限制檔案權限。
+
+```sh
+umask 077
+SUPABASE_EXPERIMENTAL_STACK=1 npm exec --yes --package=supabase@3.2.0 -- supabase start --runtime native --preparation on-demand > "$LOCAL_STATE/start.log" 2>&1
+```
+
+回到 app 副本後執行。作業系統重啟後重新啟動隔離 Supabase，再執行這兩條。3187 若已有站點，腳本會停止並保留該程序。
+
+```sh
+node scripts/local-smart-actions.mjs "$LOCAL_STATE/start.log" "$LOCAL_STATE"
+node scripts/verify-local-smart-actions.mjs "$LOCAL_STATE/login.txt"
+```
+
+### 受控回歸
+
+Playwright 的 401 與網路中斷使用攔截回應，登入、重新登入、批次讀取、寫入與搜尋使用真實的隔離 Supabase。5／30／50 張測試使用明示的受控擷取資料。搜尋 Migration 僅在隔離本機／CI 測試。Preview 的分析由頁面請求推進，關站後的持續執行尚無驗收。
+
+### 真實 Gemini 指標
+
+繁中資料集沿用每類 3 張公開網頁。以有效結構輸出／實際請求為服務成功率。分類與重要欄位正確率以有效輸出為分母。錯誤自動歸檔以套用目前決策規則且判為自動的結果為分母，分類有誤、標註欄位未命中或已知缺值被補造即計為錯誤。HTTP 503、429 或結構錯誤均排除在分類及歸檔分母之外。可用 `LIVESAVE_BENCHMARK_CORPUS=zh-tw` 選擇繁中 corpus。

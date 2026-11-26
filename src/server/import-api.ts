@@ -199,6 +199,7 @@ export async function readImport(context: Context, batchId: string): Promise<Imp
       jobId: job.canonical_id,
       state: job.canonical_state,
       errorCode: job.canonical_error,
+      cardState: job.card_state,
       draftId: job.card_state === "draft" ? job.draft_id : null,
       outcome: job.organization_outcome ?? (job.card_state === "draft" ? "review" : null),
       category: job.organization_category,

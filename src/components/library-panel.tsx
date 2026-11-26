@@ -69,7 +69,8 @@ export function LibraryPanel({ client, userId, revision, groupsOnly = false }: {
         let query = client.from("cards").select(selection).eq("state", "confirmed").is("merged_into_id", null).eq("merged_archive", false);
         if (category) query = query.eq("category_id", category);
         if (collection) query = query.eq("card_collections.collection_id", collection);
-        if (keyword.trim()) query = query.ilike("search_text", `%${keyword.trim().replace(/[\\%_]/g, "\\$&")}%`);
+        const search = keyword.normalize("NFKC").replace(/\s+/gu, "");
+        if (search) query = query.ilike("search_normalized", `%${search.replace(/[\\%_]/g, "\\$&")}%`);
         const start = page * pageSize;
         const result = await query.order("created_at", { ascending: false }).order("id")
           .range(start, start + pageSize).abortSignal(abort.signal).overrideTypes<CardListItem[], { merge: false }>();
@@ -191,9 +192,9 @@ export function LibraryPanel({ client, userId, revision, groupsOnly = false }: {
           </select>
         </label>
       </div>
-      <div className="mt-4 hidden flex-wrap gap-2 lg:flex" role="group" aria-label="預設類別捷徑">
+      <div className="mt-4 flex max-w-full gap-2 overflow-x-auto pb-2 lg:flex-wrap" role="group" aria-label="預設類別捷徑">
         {categories.filter(({ preset_key }) => preset_key).map(({ id, name }) => (
-          <button key={id} aria-pressed={category === id} className="rounded-full border border-stone-200 px-3 py-2 text-sm aria-pressed:border-teal-800 aria-pressed:bg-teal-50"
+          <button key={id} aria-pressed={category === id} className="min-h-11 shrink-0 whitespace-nowrap rounded-full border border-stone-200 px-3 py-2 text-sm aria-pressed:border-teal-800 aria-pressed:bg-teal-50"
             onClick={() => { setCategory(category === id ? "" : id); setPage(0); }}>{name}</button>
         ))}
       </div>

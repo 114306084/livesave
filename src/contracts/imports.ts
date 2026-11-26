@@ -37,6 +37,7 @@ export type CanonicalAnalysis = {
   state: Extract<JobState, "queued" | "running" | "retry_wait" | "succeeded" | "failed">;
   errorCode: JobErrorCode | null;
   draftId: string | null;
+  cardState?: "confirmed" | "draft" | null;
   outcome: "automatic" | "review" | null;
   category: PresetCategory | null;
 };
