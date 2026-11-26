@@ -6,6 +6,7 @@ on:
       - 'supabase/**'
       - 'tests/supabase-local.test.ts'
       - 'tests/e2e/supabase-flow.spec.ts'
+      - 'tests/e2e/batch-review.spec.ts'
       - 'tests/e2e/related-supabase.spec.ts'
       - 'tests/e2e/smart-actions.spec.ts'
       - 'src/**'
@@ -17,6 +18,7 @@ on:
       - 'supabase/**'
       - 'tests/supabase-local.test.ts'
       - 'tests/e2e/supabase-flow.spec.ts'
+      - 'tests/e2e/batch-review.spec.ts'
       - 'tests/e2e/related-supabase.spec.ts'
       - 'tests/e2e/smart-actions.spec.ts'
       - 'src/**'
@@ -65,6 +67,7 @@ jobs:
               ["test", "--", "tests/supabase-local.test.ts"],
               ["run", "build"],
               ["run", "test:e2e", "--", "tests/e2e/supabase-flow.spec.ts"],
+              ["run", "test:e2e", "--", "tests/e2e/batch-review.spec.ts"],
               ["run", "test:e2e", "--", "tests/e2e/related-supabase.spec.ts"],
               ["run", "test:e2e", "--", "tests/e2e/smart-actions.spec.ts"],
             ]) {

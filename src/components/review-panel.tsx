@@ -1,4 +1,5 @@
-import { reviewReasonLabels, type ReviewReason } from "@/contracts/organization";
+import { cardHighlights, reviewReasonLabels, type ReviewReason } from "@/contracts/organization";
+import type { PresetCategory } from "@/contracts/analysis";
 import Image from "next/image";
 import { ScreenshotThumbnail } from "./screenshot-thumbnail";
 import { useEffect, useState, type FormEvent } from "react";
@@ -19,7 +20,7 @@ type DraftSummary = {
   category_id: string; extracted_fields: Record<string, unknown>;
   card_images: { image_id: string; user_id: string }[];
 };
-type Category = { id: string; name: string };
+type Category = { id: string; name: string; preset_key?: string | null };
 type Draft = DraftSummary & { category_id: string; summary: string; origin_job_id: string | null };
 type Preview = { id: string; url: string | null };
 type ReviewData = { draft: Draft; categories: Category[]; previews: Preview[]; original: unknown };
@@ -53,6 +54,18 @@ async function loadReview(client: BrowserSupabase, id: string, state: CardState,
   return { draft: cardResult.data, categories: categoryResult.data, previews, original: original?.data?.result };
 }
 
+function hasReviewRisk(draft: DraftSummary) {
+  return !draft.card_images.length || draft.review_reasons.some((reason) => reason !== "source_unverified");
+}
+
+function reviewFields(draft: DraftSummary, category?: Category) {
+  const preferred = cardHighlights[category?.preset_key as PresetCategory] ?? [];
+  return [...new Set([...preferred, ...Object.keys(draft.extracted_fields)])].flatMap((key) => {
+    const value = draft.extracted_fields[key];
+    return typeof value === "string" && value.trim() ? [[key, value] as const] : [];
+  }).slice(0, 3);
+}
+
 export function ReviewPanel({
   client, draftId, onReview, onConfirm, revision,
 }: {
@@ -72,17 +85,56 @@ export function ReviewPanel({
   const [selected, setSelected] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
 
-  async function updateSelected(confirm: boolean) {
+  const [filter, setFilter] = useState("");
+  const [preview, setPreview] = useState<DraftSummary[] | null>(null);
+  const [acknowledged, setAcknowledged] = useState<string[]>([]);
+  const visibleDrafts = (drafts ?? []).filter(({ category_id }) => !filter || filter === category_id);
+  const selectedDrafts = (drafts ?? []).filter(({ id }) => selected.includes(id));
+
+  function openPreview(items: DraftSummary[]) {
+    setAcknowledged([]);
+    setError("");
+    setPreview(items);
+    requestAnimationFrame(() => document.getElementById("confirm-preview")?.scrollIntoView({ block: "nearest" }));
+  }
+
+  async function confirmPreview() {
+    if (!preview || confirming || preview.some((item) => hasReviewRisk(item) && !acknowledged.includes(item.id))) return;
     setConfirming(true);
     setError("");
     try {
-      const result = await client.from("cards").update({
-        ...(confirm && { state: "confirmed" }), ...(bulkCategory && { category_id: bulkCategory }),
-      })
-        .in("id", selected).eq("state", "draft").is("merged_into_id", null).eq("merged_archive", false).select("id");
-      if (result.error || !result.data.length) throw result.error ?? new Error();
-      setNotice(confirm ? `已確認 ${result.data.length} 張草稿。` : `已重新分類 ${result.data.length} 張草稿。`);
+      const { data, error } = await client.rpc("confirm_review_selection", {
+        selection: preview.map((item) => ({
+          id: item.id, title: item.title, category: item.category_id, fields: item.extracted_fields,
+          reasons: item.review_reasons, ack: acknowledged.includes(item.id),
+        })),
+      });
+      if (error || data !== preview.length) throw error ?? new Error();
+      setNotice(`已確認 ${data} 張草稿。可從收藏庫繼續修改。`);
+      setPreview(null);
       setSelected([]);
+      setBulkCategory("");
+      onReview(null);
+      onConfirm();
+      setRefresh((current) => current + 1);
+    } catch {
+      setError("無法確認。卡片可能已變動，請關閉預覽並重新整理後再試。");
+    } finally {
+      setConfirming(false);
+    }
+  }
+
+  async function changeCategory(ids: string[], category: string) {
+    if (!ids.length || !category || confirming) return;
+    setConfirming(true);
+    setError("");
+    try {
+      const { data, error } = await client.from("cards").update({ category_id: category })
+        .in("id", ids).eq("state", "draft").is("merged_into_id", null).eq("merged_archive", false).select("id");
+      if (error || !data.length) throw error ?? new Error();
+      const changed = new Set(data.map(({ id }) => id));
+      setDrafts((previous) => previous?.map((item) => changed.has(item.id) ? { ...item, category_id: category } : item) ?? null);
+      setNotice(`已重新分類 ${data.length} 張草稿。`);
       setBulkCategory("");
       onReview(null);
       onConfirm();
@@ -102,7 +154,7 @@ export function ReviewPanel({
           client.from("cards").select("id,title,category_id,extracted_fields,review_reasons,card_images(image_id,user_id)").eq("state", "draft").is("merged_into_id", null).eq("merged_archive", false)
             .order("created_at", { ascending: false }).limit(100).abortSignal(controller.signal)
             .overrideTypes<DraftSummary[], { merge: false }>(),
-          client.from("categories").select("id,name").order("name").abortSignal(controller.signal),
+          client.from("categories").select("id,name,preset_key").order("name").abortSignal(controller.signal),
         ]);
         if (controller.signal.aborted) return;
         if (error || groups.error) throw error ?? groups.error;
@@ -130,60 +182,113 @@ export function ReviewPanel({
     <section aria-labelledby="review-heading" className="panel">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="review-heading" tabIndex={-1} className="text-xl font-semibold">待審草稿</h2>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button className="button-secondary" onClick={() => setRefresh((current) => current + 1)}>重新整理草稿</button>
-          <button className="button-primary" disabled={!selected.length || confirming} onClick={() => void updateSelected(true)}>
-            確認所選草稿{selected.length ? `（${selected.length}）` : ""}
-          </button>
         </div>
       </div>
       {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
       {notice && <p role="status" className="mt-3 text-sm paper-feedback">{notice}</p>}
       {!drafts && !error && <p role="status" className="mt-3 text-sm text-stone-600">正在讀取草稿…</p>}
       {drafts?.length === 0 && <p className="mt-3 text-sm text-stone-600">目前沒有待審草稿。</p>}
-      {selected.length > 0 && (
+      {drafts && drafts.length > 0 && (
         <div className="mt-3 flex flex-wrap items-end gap-2">
+          <label className="grid gap-1 text-sm">待確認類別
+            <select className="input" value={filter} onChange={(event) => setFilter(event.target.value)}>
+              <option value="">全部類別</option>
+              {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+          {filter && <button className="button-secondary" disabled={!visibleDrafts.length}
+            onClick={() => setSelected((ids) => [...new Set([...ids, ...visibleDrafts.map(({ id }) => id)])])}>選取此類別</button>}
+        </div>
+      )}
+      {selectedDrafts.length > 0 && (
+        <div className="sticky top-2 z-20 mt-3 flex flex-wrap items-end gap-2 rounded-xl paper-summary p-3">
           <label className="grid gap-1 text-sm">待處理項目的新類別
             <select className="input" value={bulkCategory} onChange={(event) => setBulkCategory(event.target.value)}>
               <option value="">沿用原類別</option>
               {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>
-          <button className="button-secondary" disabled={!bulkCategory || confirming} onClick={() => void updateSelected(false)}>批次改類別</button>
+          <button className="button-secondary" disabled={!bulkCategory || confirming} onClick={() => void changeCategory(selectedDrafts.map(({ id }) => id), bulkCategory)}>批次改類別</button>
+          <button className="button-primary" disabled={confirming} onClick={() => openPreview(selectedDrafts)}>
+            預覽確認（{selectedDrafts.length}）
+          </button>
+          <button className="button-secondary" onClick={() => setSelected([])}>取消選取</button>
         </div>
       )}
-      {drafts && drafts.length > 0 && (
-        <ul className="mt-3 max-h-96 space-y-2 overflow-auto">
-          {drafts.map((draft) => {
+      {visibleDrafts.length > 0 && (
+        <ul className="mt-3 grid gap-2 xl:grid-cols-2">
+          {visibleDrafts.map((draft) => {
             const image = thumbs[draft.card_images[0]?.image_id];
-            const fields = Object.entries(draft.extracted_fields).filter(([, value]) => typeof value === "string" && value).slice(0, 2);
+            const group = categories.find(({ id }) => id === draft.category_id);
+            const fields = reviewFields(draft, group);
             return (
-            <li key={draft.id} className="library-card flex items-center gap-2 p-2 sm:p-3">
+            <li key={draft.id} className="library-card grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-2 p-3">
               <input
-                type="checkbox" aria-label={`選取草稿 ${draft.title}`}
+                className="size-5 self-start" type="checkbox" aria-label={`選取草稿 ${draft.title}`}
                 checked={selected.includes(draft.id)}
                 onChange={(event) => setSelected((ids) => event.target.checked ? [...ids, draft.id] : ids.filter((id) => id !== draft.id))}
               />
+              <div className="flex min-w-0 items-start gap-2">
               {image && <a href={image} target="_blank" rel="noopener noreferrer" aria-label={`查看原圖 ${draft.title}`}>
                 <ScreenshotThumbnail url={image} title={draft.title} hasSource compact />
               </a>}
               <button
-                className="min-w-0 flex-1 break-words rounded-xl px-2 py-2 text-left text-sm paper-row"
+                className="min-w-0 flex-1 break-all rounded-xl px-2 py-2 text-left text-sm paper-row"
                 aria-pressed={draft.id === draftId}
                 onClick={() => { setNotice(""); onReview(draft.id); }}
               >
                 <span className="block font-medium">{draft.title}</span>
-                <span className="block text-xs">{categories.find(({ id }) => id === draft.category_id)?.name}
+                <span className="block text-xs">{group?.name}
                   {fields.map(([key, value]) => ` · ${fieldLabels[key] ?? key}：${String(value)}`)}
                 </span>
+                {!draft.card_images.length && <span className="block text-xs text-amber-900">缺少來源圖</span>}
                 <span className="block text-xs text-stone-600">
                   {(draft.review_reasons ?? []).map((reason) => reviewReasonLabels[reason]).join(" · ") || "等待人工確認"}
                 </span>
               </button>
+              </div>
+              <div className="col-start-2 flex min-w-0 flex-wrap items-end gap-2">
+                <label className="grid min-w-0 gap-1 text-xs">快速改類別
+                  <select className="input max-w-full" value={draft.category_id} disabled={confirming} onChange={(event) => void changeCategory([draft.id], event.target.value)}>
+                    {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                  </select>
+                </label>
+                <button className="button-secondary" onClick={() => openPreview([draft])}>{hasReviewRisk(draft) ? "核對後確認" : "快速確認"}</button>
+              </div>
             </li>
           ); })}
         </ul>
       )}
+      {preview && <section aria-labelledby="confirm-preview" className="panel mt-4 border-amber-300" ref={(element) => {
+        if (element && !element.contains(document.activeElement)) element.focus({ preventScroll: true });
+      }} tabIndex={-1}>
+        <h3 id="confirm-preview" className="font-semibold">確認前預覽 · {preview.length} 張</h3>
+        <p className="mt-1 text-sm">請檢查分類與重點欄位。有警示的項目須逐張勾選核對。</p>
+        <ul className="my-3 grid max-h-80 gap-2 overflow-auto">
+          {preview.map((item) => {
+            const group = categories.find(({ id }) => id === item.category_id);
+            const image = thumbs[item.card_images[0]?.image_id];
+            return <li key={item.id} className="rounded-lg border p-2 text-sm">
+              {image && <a href={image} target="_blank" rel="noopener noreferrer"
+                className="float-right ml-2 rounded px-2 py-1 text-amber-900 underline" aria-label={`預覽查看原圖 ${item.title}`}>原圖</a>}
+              <strong>{item.title}</strong> · {group?.name}
+              {reviewFields(item, group).map(([key, value]) => <p key={key} className="break-words">{fieldLabels[key] ?? key} · {value}</p>)}
+              {item.review_reasons.map((reason) => <p key={reason} className="text-amber-900">{reviewReasonLabels[reason]}</p>)}
+              {hasReviewRisk(item) && <label className="flex min-h-11 items-center gap-2 text-amber-900">
+                <input type="checkbox" checked={acknowledged.includes(item.id)}
+                  onChange={(event) => setAcknowledged((ids) => event.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id))} />
+                {item.card_images.length ? "已核對這張的警示" : "這張沒有來源圖，我仍要收藏"} · {item.title}
+              </label>}
+            </li>;
+          })}
+        </ul>
+        <div className="flex flex-wrap gap-2">
+          <button className="button-primary" disabled={confirming || preview.some((item) => hasReviewRisk(item) && !acknowledged.includes(item.id))} onClick={() => void confirmPreview()}>確認收藏這些卡片</button>
+          <button className="button-secondary" disabled={confirming} onClick={() => setPreview(null)}>返回檢查</button>
+        </div>
+      </section>}
       {draftId && <button type="button" className="button-secondary mt-3" onClick={() => onReview(null)}>稍後處理</button>}
       {draftId && (
         <DraftEditor
