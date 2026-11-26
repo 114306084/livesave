@@ -1,30 +1,145 @@
 @import "tailwindcss";
 
+:root {
+  color-scheme: light;
+  --ink: #27213c;
+  --muted: #625974;
+  --line: #e9e2f0;
+  --violet: #6243a9;
+  --violet-dark: #4d318f;
+  --white: #fffdff;
+}
+
+body {
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 8% 0%, #f1e6fd 0%, transparent 45%),
+    radial-gradient(ellipse at 100% 12%, #ffeaf2 0%, transparent 32%),
+    #f8f5fb;
+}
+
 @layer components {
   .panel {
-    @apply rounded-xl border border-stone-200 bg-white p-4 sm:p-6;
+    @apply rounded-3xl p-4 sm:p-6;
+    border: 1px solid var(--line);
+    background: var(--white);
+    box-shadow: 0 10px 28px #4d318f09;
   }
 
   .input {
-    @apply min-w-0 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900;
+    @apply min-w-0 rounded-xl px-3 py-2 text-sm;
+    border: 1px solid #ded4ea;
+    background: #fff;
+    color: var(--ink);
   }
 
   .button-primary,
-  .button-secondary {
-    @apply min-h-11 cursor-pointer rounded-md px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50;
+  .button-secondary,
+  .workspace-tab {
+    @apply min-h-11 cursor-pointer rounded-xl px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50;
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
   }
 
   .button-primary {
-    @apply bg-teal-800 text-white hover:bg-teal-900;
+    background: var(--violet);
+    color: white;
+    box-shadow: 0 3px 10px #6243a925;
   }
+
+  .button-primary:hover:not(:disabled) { background: var(--violet-dark); }
 
   .button-secondary {
-    @apply border border-stone-300 bg-white text-stone-800 hover:bg-stone-50;
+    border: 1px solid var(--line);
+    background: white;
+    color: var(--ink);
   }
 
-  .input:focus-visible,
-  .button-primary:focus-visible,
-  .button-secondary:focus-visible {
-    @apply outline-2 outline-offset-2 outline-teal-700;
+  .button-secondary:hover:not(:disabled) { background: #f5edfc; }
+
+  :is(.input, .button-primary, .button-secondary, .workspace-tab, .library-card button, .category-chip):focus-visible {
+    outline: 2px solid var(--violet);
+    outline-offset: 2px;
   }
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 3.3rem;
+  height: 3.3rem;
+  border: 1px solid #fff8;
+  border-radius: 1.1rem;
+  background: linear-gradient(145deg, #9873de, #6b48b3);
+  color: white;
+  box-shadow: 0 8px 18px #6243a936;
+  font-size: 1.65rem;
+}
+
+.workspace-nav {
+  border: 1px solid var(--line);
+  background: #fffafde8;
+  border-radius: 1.35rem;
+  padding: .55rem;
+  box-shadow: 0 8px 26px #4d318f09;
+}
+
+.workspace-tab {
+  color: var(--muted);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.workspace-tab:hover { background: #f9f4fd; }
+.workspace-tab[aria-current="page"] { color: var(--violet-dark); background: #efe5fb; font-weight: 700; }
+
+.library-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 1.4rem;
+  background: white;
+  box-shadow: 0 5px 16px #4d318f0d;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.library-card:hover, .library-card:focus-within {
+  border-color: #c9b3ea;
+  box-shadow: 0 8px 18px #4d318f15;
+}
+.library-card :is(button, a):focus-visible { outline-offset: -2px; }
+
+[data-tone="lilac"] { --tint: #f1e8fb; --tone: #67429b; }
+[data-tone="peach"] { --tint: #fff0e8; --tone: #8b4a2c; }
+[data-tone="mint"] { --tint: #e7f4eb; --tone: #346349; }
+[data-tone="blue"] { --tint: #eaf0fc; --tone: #425b8c; }
+[data-tone="rose"] { --tint: #fce8f1; --tone: #8a4067; }
+[data-tone="gold"] { --tint: #fff4d8; --tone: #775a17; }
+
+.category-chip {
+  background: var(--tint, #f5f0fa);
+  color: var(--tone, var(--ink));
+  border-radius: 999px;
+  font-weight: 650;
+}
+button.category-chip[aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor; }
+
+.screenshot-thumbnail {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  color: var(--tone);
+  background: var(--tint);
+  background-image: radial-gradient(#73618828 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+.screenshot-thumbnail > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.screenshot-thumbnail--compact { width: 5rem; aspect-ratio: 4 / 3; border-radius: .8rem; }
+.screenshot-placeholder { display: grid; justify-items: center; gap: .25rem; font-size: .75rem; font-weight: 550; }
+.screenshot-placeholder > [aria-hidden] { font-size: 1.75rem; }
+
+input[type="checkbox"], progress { accent-color: var(--violet); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
 }

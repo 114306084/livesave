@@ -1,5 +1,6 @@
 import { reviewReasonLabels, type ReviewReason } from "@/contracts/organization";
 import Image from "next/image";
+import { ScreenshotThumbnail } from "./screenshot-thumbnail";
 import { useEffect, useState, type FormEvent } from "react";
 import type { BrowserSupabase } from "./workspace";
 
@@ -152,22 +153,22 @@ export function ReviewPanel({
         </div>
       )}
       {drafts && drafts.length > 0 && (
-        <ul className="mt-3 max-h-52 divide-y divide-stone-200 overflow-auto rounded-lg border border-stone-200">
+        <ul className="mt-3 max-h-96 space-y-2 overflow-auto">
           {drafts.map((draft) => {
             const image = thumbs[draft.card_images[0]?.image_id];
             const fields = Object.entries(draft.extracted_fields).filter(([, value]) => typeof value === "string" && value).slice(0, 2);
             return (
-            <li key={draft.id} className="flex items-center pl-3">
+            <li key={draft.id} className="library-card flex items-center gap-2 p-2 sm:p-3">
               <input
                 type="checkbox" aria-label={`選取草稿 ${draft.title}`}
                 checked={selected.includes(draft.id)}
                 onChange={(event) => setSelected((ids) => event.target.checked ? [...ids, draft.id] : ids.filter((id) => id !== draft.id))}
               />
               {image && <a href={image} target="_blank" rel="noopener noreferrer" aria-label={`查看原圖 ${draft.title}`}>
-                <Image src={image} width={48} height={48} className="size-12 rounded object-cover" alt="" unoptimized />
+                <ScreenshotThumbnail url={image} title={draft.title} hasSource compact />
               </a>}
               <button
-                className="w-full break-words px-3 py-2 text-left text-sm hover:bg-teal-50 aria-pressed:bg-teal-50"
+                className="min-w-0 flex-1 break-words rounded-xl px-2 py-2 text-left text-sm hover:bg-violet-50 aria-pressed:bg-violet-50"
                 aria-pressed={draft.id === draftId}
                 onClick={() => { setNotice(""); onReview(draft.id); }}
               >

@@ -73,7 +73,7 @@ export default function Workspace() {
 
   if (!user) {
     return (
-      <section className="max-w-md rounded-xl border border-stone-200 bg-white p-6">
+      <section className="panel mx-auto mt-8 max-w-md">
         <h2 className="text-xl font-semibold">登入</h2>
         <form className="mt-4 grid gap-4" onSubmit={signIn}>
           <label className="grid gap-1 text-sm font-medium">
@@ -95,8 +95,8 @@ export default function Workspace() {
 
   return (
     <div className="grid gap-6" key={user.id}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="break-all text-sm text-stone-600">{user.email}</span>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <span className="max-w-full break-all rounded-full border border-white bg-white/60 px-3 py-2 text-xs text-[var(--muted)]">{user.email}</span>
         <button className="button-secondary" onClick={signOut} disabled={authPending}>登出</button>
       </div>
       {authError && <p role="alert" className="text-sm text-red-800">{authError}</p>}
@@ -112,21 +112,21 @@ function SignedInWorkspace({ client, userId }: { client: BrowserSupabase; userId
   const [view, setView] = useState<"library" | "inbox" | "imports" | "groups">("library");
   const refresh = useCallback(() => setLibraryRevision((current) => current + 1), []);
   const tabs = [
-    ["library", "收藏庫"], ["inbox", "待處理"], ["imports", "最近匯入"], ["groups", "分類與收藏集合"],
+    ["library", "收藏庫", "♡"], ["inbox", "待處理", "✦"], ["imports", "最近匯入", "↺"], ["groups", "分類與收藏集合", "◈"],
   ] as const;
 
   return (
     <div className="grid min-w-0 gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
-      <nav aria-label="工作區" className="flex flex-wrap gap-2 self-start rounded-xl bg-stone-100 p-2 md:grid">
-        {tabs.map(([key, label]) => (
+      <nav aria-label="工作區" className="workspace-nav flex flex-wrap gap-1 self-start md:grid">
+        {tabs.map(([key, label, icon]) => (
           <button key={key} aria-current={view === key ? "page" : undefined}
-            className={view === key ? "button-primary text-left" : "button-secondary text-left"}
-            onClick={() => { setOpenedCardId(null); setView(key); }}>{label}</button>
+            className="workspace-tab"
+            onClick={() => { setOpenedCardId(null); setView(key); }}><span className="mr-2" aria-hidden="true">{icon}</span>{label}</button>
         ))}
-        <button className="button-secondary text-left" onClick={() => {
+        <button className="button-primary mt-1 text-left" onClick={() => {
           setView("imports");
           requestAnimationFrame(() => document.getElementById("import-files")?.focus());
-        }}>批次匯入</button>
+        }}><span aria-hidden="true" className="mr-2">＋</span>批次匯入</button>
       </nav>
       <div className="min-w-0">
         <div hidden={view !== "imports"}>

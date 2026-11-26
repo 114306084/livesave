@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { categoryTheme, ScreenshotThumbnail } from "./screenshot-thumbnail";
 import { cardHighlights } from "@/contracts/organization";
 import type { PresetCategory } from "@/contracts/analysis";
 import { useEffect, useState, type FormEvent } from "react";
@@ -194,33 +194,33 @@ export function LibraryPanel({ client, userId, revision, initialCardId = null, g
         </label>
       </div>
       <div className="mt-4 flex max-w-full gap-2 overflow-x-auto pb-2 lg:flex-wrap" role="group" aria-label="預設類別捷徑">
-        {categories.filter(({ preset_key }) => preset_key).map(({ id, name }) => (
-          <button key={id} aria-pressed={category === id} className="min-h-11 shrink-0 whitespace-nowrap rounded-full border border-stone-200 px-3 py-2 text-sm aria-pressed:border-teal-800 aria-pressed:bg-teal-50"
-            onClick={() => { setCategory(category === id ? "" : id); setPage(0); }}>{name}</button>
+        {categories.filter(({ preset_key }) => preset_key).map(({ id, name, preset_key }) => (
+          <button key={id} aria-pressed={category === id} data-tone={categoryTheme(preset_key).color} className="category-chip min-h-11 shrink-0 whitespace-nowrap px-3 py-2 text-sm"
+            onClick={() => { setCategory(category === id ? "" : id); setPage(0); }}><span aria-hidden="true" className="mr-1">{categoryTheme(preset_key).icon}</span>{name}</button>
         ))}
       </div>
       <div className="mt-3 min-h-9">
         {loading ? <p role="status">正在讀取收藏…</p> : cards.length === 0 ? <p>沒有符合的收藏。</p> : (
-          <ul className="grid gap-3 lg:grid-cols-2">
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {cards.map((card) => {
               const group = categories.find(({ id }) => id === card.category_id);
               const image = thumbnails[card.card_images[0]?.image_id];
               const keys = cardHighlights[group?.preset_key as PresetCategory] ?? [];
               return (
-              <li key={card.id} className="flex min-w-0 items-start gap-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
+              <li key={card.id} className="library-card flex min-w-0 flex-col">
                 <input
-                  type="checkbox" aria-label={`選取收藏 ${card.title}`} checked={selected.includes(card.id)}
+                  className="absolute top-3 right-3 z-10 size-5 rounded bg-white shadow" type="checkbox" aria-label={`選取收藏 ${card.title}`} checked={selected.includes(card.id)}
                   onChange={(event) => setSelected((ids) => event.target.checked ? [...ids, card.id] : ids.filter((id) => id !== card.id))}
                 />
-                <div className="grid min-w-0 flex-1 gap-2">
-                <button className="flex min-w-0 flex-1 gap-3 break-words rounded text-left focus-visible:outline-2 focus-visible:outline-teal-700" aria-pressed={cardId === card.id} onClick={() => {
+                <div className="flex min-w-0 flex-1 flex-col">
+                <button className="grid min-w-0 flex-1 content-start break-words text-left" aria-pressed={cardId === card.id} onClick={() => {
                   setMemberships([]);
                   setCardId(card.id === cardId ? null : card.id);
                 }}>
-                  {image && <Image className="size-16 shrink-0 rounded-lg bg-stone-200 object-cover" src={image}
-                    alt="" width={64} height={64} unoptimized referrerPolicy="no-referrer" loading="lazy" />}
-                  <span className="min-w-0">
-                    <span className="block text-xs font-medium text-teal-800">{group?.name}{card.human_reviewed_at || card.archive_method === "manual" ? " · 已人工確認或修改" : card.archive_method === "automatic" ? " · 自動整理・待人工核實" : ""}</span>
+                  <ScreenshotThumbnail url={image} title={card.title} category={group?.preset_key} hasSource={card.card_images.length > 0} />
+                  <span className="grid min-w-0 gap-1.5 p-4">
+                    {group && <span className="category-chip w-fit px-2.5 py-1 text-xs" data-tone={categoryTheme(group.preset_key).color}>{group.name}</span>}
+                    <span className="text-xs text-[var(--muted)]">{card.human_reviewed_at || card.archive_method === "manual" ? " · 已人工確認或修改" : card.archive_method === "automatic" ? " · 自動整理・待人工核實" : ""}</span>
                     <span className="block font-semibold">{card.title}</span>
                     {card.summary && <span className="line-clamp-2 text-sm text-stone-600">{card.summary}</span>}
                     {keys.map((key) => {
@@ -230,11 +230,11 @@ export function LibraryPanel({ client, userId, revision, initialCardId = null, g
                     })}
                   </span>
                 </button>
-                <SmartActions card={actionCard(card)} primary openDetails={() => {
+                <div className="px-4 pb-4 empty:hidden"><SmartActions card={actionCard(card)} primary openDetails={() => {
                   setMemberships([]);
                   setCardId(card.id);
                   requestAnimationFrame(() => document.getElementById("smart-action-details")?.focus());
-                }} />
+                }} /></div>
                 </div>
               </li>
             ); })}
