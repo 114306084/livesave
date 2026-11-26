@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
   imageMimeTypes, importUrl, maxBatchSize, maxImageBytes,
@@ -5,8 +6,8 @@ import {
   type ImportApiErrorCode, type ImportItemProgress, type ImportProgress,
   type SignUploadRequest, type SignUploadResponse,
 } from "@/contracts/imports";
-import { categoryNames } from "@/contracts/organization";
-import { itemProgressLabel } from "@/contracts/import-progress";
+import { categoryNames, reviewReasonLabels, type ReviewReason } from "@/contracts/organization";
+import { batchStates, itemProgressLabel, primaryBatchState } from "@/contracts/import-progress";
 import type { BatchState, JobErrorCode } from "@/contracts/jobs";
 import type { BrowserSupabase } from "./workspace";
 
@@ -75,10 +76,11 @@ function shouldPoll(progress: ImportProgress) {
 const uploadConcurrency = 4;
 
 export function ImportPanel({
-  client, userId, onReview, onResults, onBatchChanged, onDraftsChanged,
+  client, userId, onOpenCard, onReview, onResults, onBatchChanged, onDraftsChanged,
 }: {
   client: BrowserSupabase;
   userId: string;
+  onOpenCard: (id: string) => void;
   onReview: (id: string) => void;
   onResults: (view: "library" | "inbox") => void;
   onBatchChanged: () => void;
@@ -92,6 +94,9 @@ export function ImportPanel({
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [filenames, setFilenames] = useState<string[]>([]);
+  const [chosenThumbnails, setChosenThumbnails] = useState<string[]>([]);
+  const [savedThumbnails, setSavedThumbnails] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState<keyof typeof batchStates | "all">("all");
   const [fileError, setFileError] = useState("");
   const [requestError, setRequestError] = useState("");
   const [pollError, setPollError] = useState("");
@@ -114,9 +119,31 @@ export function ImportPanel({
     return () => abort.abort();
   }, [client, userId, batchId, historyRefresh]);
 
+  useEffect(() => {
+    const urls = files.map((file) => file ? URL.createObjectURL(file) : "");
+    const timer = setTimeout(() => setChosenThumbnails(urls), 0);
+    return () => { clearTimeout(timer); urls.forEach((url) => { if (url) URL.revokeObjectURL(url); }); };
+  }, [files]);
+
+  const imageKey = [...new Set(progress?.items.flatMap(({ imageId }) => imageId ?? []) ?? [])].join(",");
+  useEffect(() => {
+    if (!imageKey) return;
+    let current = true;
+    const paths = imageKey.split(",").map((id) => `${userId}/${id}`);
+    async function load() {
+      const { data } = await client.storage.from("screenshots").createSignedUrls(paths, 300);
+      if (current && data) setSavedThumbnails(Object.fromEntries(data.flatMap(({ path, signedUrl }) =>
+        path && signedUrl ? [[path.split("/").at(-1)!, signedUrl]] : [])));
+    }
+    void load();
+    const timer = setInterval(() => void load(), 240000);
+    return () => { current = false; clearInterval(timer); };
+  }, [client, imageKey, userId]);
+
   function chooseBatch(id: string) {
     if (id === batchId || busy) return;
     setProgress(null);
+    setFilter("all");
     setFiles([]);
     setFilenames([]);
     setItemErrors({});
@@ -276,7 +303,7 @@ export function ImportPanel({
   async function start() {
     await perform(async (signal) => {
       const { batchId: id, items } = await post<CreateImportResponse>(
-        "/api/imports", signal, { expectedCount: files.length },
+        "/api/imports", signal, { expectedCount: files.length, filenames: files.map(({ name }) => name) },
       );
       try {
         localStorage.setItem(sessionKey, id);
@@ -300,6 +327,8 @@ export function ImportPanel({
     : progress?.items.some(({ analysis }) => analysis?.state === "retry_wait" &&
       analysis.errorCode === "provider_rate_limited") ? "配額暫停"
       : effectiveStates.includes("retry_wait") ? "等待重試" : "排隊中";
+  const byState = Object.groupBy(progress?.items ?? [], primaryBatchState);
+  const shownItems = filter === "all" ? progress?.items ?? [] : byState[filter] ?? [];
   const settled = progress && progress.state !== "uploading" && !shouldPoll(progress);
   const resultItems = progress?.items.filter(({ state }) => state !== "duplicate") ?? [];
   const automatic = resultItems.filter(({ analysis }) => analysis?.outcome === "automatic").length;
@@ -357,6 +386,15 @@ export function ImportPanel({
           </button>
         </div>
       )}
+      {!uploading && !busy && files.length > 0 && <div className="mt-3">
+        <p role="status" className="text-sm font-medium">已選 {files.length} 張，格式與大小檢查通過。</p>
+        <ul className="mt-2 flex max-w-full gap-2 overflow-x-auto pb-2">
+          {files.map((file, index) => <li className="w-20 shrink-0" key={index}>
+            {chosenThumbnails[index] && <Image src={chosenThumbnails[index]} width={80} height={64} alt="" unoptimized className="h-16 w-20 rounded object-cover" />}
+            <span className="block truncate text-xs" title={file.name}>{file.name}</span>
+          </li>)}
+        </ul>
+      </div>}
       {historyError && <div className="mt-3 flex items-center gap-2">
         <p role="alert" className="text-sm text-red-800">{historyError}</p>
         <button className="button-secondary" onClick={() => setHistoryRefresh((value) => value + 1)}>重新載入最近匯入</button>
@@ -385,7 +423,15 @@ export function ImportPanel({
             <span>{progress.state === "processing" ? waitingLabel : batchLabels[progress.state]}</span>
             <span>{finishedCount} / {progress.items.length} 張</span>
           </div>
+          {progress.createdAt && <p className="text-sm text-stone-600">建立於 <time dateTime={progress.createdAt}>
+            {new Intl.DateTimeFormat("zh-TW", { dateStyle: "medium", timeStyle: "short" }).format(new Date(progress.createdAt))}
+          </time></p>}
           <progress aria-label="批次完成張數" className="mt-2 w-full accent-teal-800" max={progress.items.length} value={finishedCount} />
+          <dl aria-label="批次主要狀態" className="my-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+            {Object.entries(batchStates).map(([key, title]) => <div key={key} className="rounded bg-stone-100 p-2">
+              <dt>{title}</dt><dd>{byState[key as keyof typeof batchStates]?.length ?? 0}</dd>
+            </div>)}
+          </dl>
           {settled && (
             <div className="my-4 rounded-xl bg-teal-50 p-4 text-sm text-teal-950">
               <h3 className="font-semibold">本批整理成果</h3>
@@ -408,25 +454,40 @@ export function ImportPanel({
           )}
           <details open={!settled} className="mt-2">
             <summary className="cursor-pointer text-sm font-medium">單張進度與診斷</summary>
+          <label className="mt-2 grid gap-1 text-sm">篩選單張狀態
+            <select className="input" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}>
+              <option value="all">全部圖片</option>
+              {Object.entries(batchStates).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+            </select>
+          </label>
+          {shownItems.length === 0 && <p className="mt-2 text-sm">此狀態沒有圖片。</p>}
           <ul className="mt-2 max-h-80 divide-y divide-stone-200 overflow-auto rounded-lg border border-stone-200">
-            {progress.items.map((item) => {
+            {shownItems.map((item) => {
               const { index, state, errorCode, jobId, analysis, imageId } = item;
               const failure = errorCode ?? analysis?.errorCode;
               const error = itemErrors[index] || (failure && errorLabels[failure]);
               const draftId = analysis?.draftId;
               return (
                 <li className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm" key={jobId}>
-                  <span className="min-w-0 break-all">{filenames[index] ?? `第 ${index + 1} 張`}</span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    {imageId && savedThumbnails[imageId] && <a href={savedThumbnails[imageId]} target="_blank" rel="noopener noreferrer" aria-label={`查看第 ${index + 1} 張原圖`}>
+                      <Image src={savedThumbnails[imageId]} width={48} height={48} alt="" unoptimized className="size-12 rounded object-cover" />
+                    </a>}
+                    <span className="min-w-0 break-all">{item.filename ?? filenames[index] ?? `第 ${index + 1} 張`}</span>
+                  </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-stone-600">
                       {itemProgressLabel(item)}
                     </span>
+                    {analysis?.category && <span>{categoryNames[analysis.category]}</span>}
+                    {draftId && analysis?.reviewReasons?.map((reason) => <span key={reason} className="text-stone-600">{reviewReasonLabels[reason as ReviewReason] ?? reason}</span>)}
                     {error && <span className="text-red-800">{error}</span>}
                     {imageId && (analysis?.state ?? state) === "failed" && batchId && (
                       <button className="button-secondary" disabled={busy} onClick={() => void perform(async (signal) => {
                         setProgress(await post<ImportProgress>(`${importUrl(batchId, index)}/retry`, signal));
                       })}>重試分析</button>
                     )}
+                    {analysis?.cardState === "confirmed" && analysis.cardId && <button className="button-secondary" onClick={() => onOpenCard(analysis.cardId!)}>查看收藏卡片</button>}
                     {draftId && <button className="button-secondary" onClick={() => onReview(draftId)}>審核草稿</button>}
                   </div>
                 </li>

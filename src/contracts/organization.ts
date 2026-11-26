@@ -1,9 +1,10 @@
 import type { AnalysisOutput, PresetCategory } from "./analysis";
 
-export const reviewReasons = ["category_unclear", "identity_missing", "important_field_unclear", "conflicting_dates"] as const;
+export const reviewReasons = ["category_unclear", "identity_missing", "important_field_unclear", "conflicting_dates", "source_unverified"] as const;
 export type ReviewReason = (typeof reviewReasons)[number];
 
 export const reviewReasonLabels: Record<ReviewReason, string> = {
+  source_unverified: "AI 結果尚未對照原圖",
   category_unclear: "分類需要確認",
   identity_missing: "缺少可識別的名稱或主題",
   important_field_unclear: "重要欄位需要核對",
@@ -123,3 +124,8 @@ export const cardHighlights: Record<PresetCategory, readonly string[]> = {
   event: ["eventName", "dateText", "deadlineText"], shopping: ["product", "brand", "price"],
   other: ["notes"],
 };
+
+// The current provider supplies no independently verified evidence of what is in the image.
+export function preorganizationReasons(output: AnalysisOutput) {
+  return [...organizationReasons(output), "source_unverified" as const];
+}

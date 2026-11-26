@@ -35,6 +35,9 @@ class ImportError extends Error {
 
 type ProgressRow = {
   sealed: boolean;
+  created_at: string;
+  original_filename: string | null;
+  review_reasons: string[] | null;
   item_index: number;
   job_id: string;
   job_state: JobState;
@@ -62,7 +65,11 @@ type ImportDatabase = {
         Args: { p_user: string; p_count: number };
         Returns: CreateImportResponse;
       };
-      read_import_batch: {
+      create_named_import: {
+        Args: { p_user: string; p_count: number; p_names: string[] };
+        Returns: CreateImportResponse;
+      };
+      read_import_details: {
         Args: { p_user: string; p_batch: string };
         Returns: ProgressRow[];
       };
@@ -169,21 +176,26 @@ async function readObjectBody(request: Request): Promise<Record<string, unknown>
 }
 
 export async function createImport(context: Context, request: Request): Promise<CreateImportResponse> {
-  const { expectedCount } = await readObjectBody(request);
+  const { expectedCount, filenames } = await readObjectBody(request);
   if (typeof expectedCount !== "number" || !Number.isInteger(expectedCount) ||
     expectedCount < 1 || expectedCount > maxBatchSize) {
     throw new ImportError("invalid_request");
   }
 
-  const { data, error } = await context.db.rpc("create_import_batch", {
-    p_user: context.userId, p_count: expectedCount,
-  });
+  const args = { p_user: context.userId, p_count: expectedCount };
+  if (filenames !== undefined && (!Array.isArray(filenames) || filenames.length !== expectedCount ||
+    filenames.some((name) => typeof name !== "string" || !name.trim() || name.length > 255 || /[\u0000-\u001f]/u.test(name)))) {
+    throw new ImportError("invalid_request");
+  }
+  const { data, error } = Array.isArray(filenames)
+    ? await context.db.rpc("create_named_import", { ...args, p_names: filenames })
+    : await context.db.rpc("create_import_batch", args);
   if (error || !data) throw new ImportError("temporary_failure");
   return data;
 }
 
 export async function readImport(context: Context, batchId: string): Promise<ImportProgress> {
-  const { data, error } = await context.db.rpc("read_import_batch", {
+  const { data, error } = await context.db.rpc("read_import_details", {
     p_user: context.userId, p_batch: checkedBatchId(batchId),
   });
   if (error) throw new ImportError("temporary_failure");
@@ -192,6 +204,7 @@ export async function readImport(context: Context, batchId: string): Promise<Imp
   const items: ImportItemProgress[] = data.map((job) => ({
     index: job.item_index,
     jobId: job.job_id,
+    filename: job.original_filename,
     state: job.job_state,
     errorCode: job.job_error,
     imageId: job.image_id,
@@ -200,13 +213,15 @@ export async function readImport(context: Context, batchId: string): Promise<Imp
       state: job.canonical_state,
       errorCode: job.canonical_error,
       cardState: job.card_state,
+      reviewReasons: job.review_reasons ?? [],
+      cardId: job.card_state ? job.draft_id : null,
       draftId: job.card_state === "draft" ? job.draft_id : null,
       outcome: job.organization_outcome ?? (job.card_state === "draft" ? "review" : null),
       category: job.organization_category,
     } : null,
   }));
 
-  return { state: getBatchState(data[0].sealed, items.map(({ state }) => state)), items };
+  return { createdAt: data[0].created_at, state: getBatchState(data[0].sealed, items.map(({ state }) => state)), items };
 }
 
 async function readItem(context: Context, batchId: string, index: number): Promise<ImportItemProgress> {

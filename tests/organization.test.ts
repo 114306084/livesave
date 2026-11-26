@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { categoryFields, isAnalysisOutput } from "../src/contracts/analysis";
 import { organizationReasons } from "../src/contracts/organization";
 
 it("archives identifiable extraction despite optional null values", () => {
@@ -47,4 +48,23 @@ it.each(["價格請洽 0800", "0800-123-456", "Call +886 2 2345 6789"])("flags c
   expect(organizationReasons({ title: "旅行背包", summary: "", extraction: {
     category: "shopping", fields: { product: "旅行背包", brand: null, seller: null, price, url: null },
   } })).toEqual(["important_field_unclear"]);
+});
+
+it("requires human verification even for coherent extraction, without treating missing optional fields as errors", async () => {
+  const { preorganizationReasons } = await import("../src/contracts/organization");
+  const examples = [
+    ["class_notes", { course: "物理", topic: "牛頓運動定律" }],
+    ["food", { venue: "同名咖啡", price: null }],
+    ["travel", { destination: "日月潭" }],
+    ["lodging", { property: "圓山大飯店" }],
+    ["event", { eventName: "馬拉松", dateText: "2026-11-30" }],
+    ["shopping", { product: "主機", url: null }],
+    ["other", { notes: "主機百科" }],
+  ] as const;
+  for (const [category, fields] of examples) {
+    const defaults = Object.fromEntries(categoryFields[category].map((key) => [key, null]));
+    const output = { title: "待對照截圖", summary: "", extraction: { category, fields: { ...defaults, ...fields } } };
+    if (!isAnalysisOutput(output)) throw Error("Invalid controlled output");
+    expect(preorganizationReasons(output)).toEqual(["source_unverified"]);
+  }
 });

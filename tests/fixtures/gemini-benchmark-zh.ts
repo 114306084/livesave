@@ -29,3 +29,18 @@ export const traditionalChineseCases = cases.map((sample, index) => ({
   id: `zh-tw-${String(index + 1).padStart(2, "0")}`,
   url: `https://zh.wikipedia.org/zh-tw/${encodeURIComponent(sample.slug)}`,
 }));
+
+const independent: Case[] = [
+  { slug: "畢氏定理", category: "class_notes", field: "topic", visible: "畢氏定理" },
+  { slug: "牛肉麵", category: "food", field: "dish", visible: "牛肉麵", absent: "price" },
+  { slug: "日月潭", category: "travel", field: "place", visible: "日月潭" },
+  { slug: "臺北君悅酒店", category: "lodging", field: "property", visible: "君悅" },
+  { slug: "奧林匹克運動會", category: "event", field: "eventName", visible: "奧林匹克運動會" },
+  { slug: "Steam_Deck", category: "shopping", field: "product", visible: "Steam Deck" },
+  { slug: "萬國郵政聯盟", category: "other", field: "notes", visible: "萬國郵政聯盟" },
+];
+export const independentChineseCases = independent.map((sample, index) => ({
+  ...sample,
+  id: `zh-new-${index + 1}`,
+  url: `https://zh.wikipedia.org/zh-tw/${encodeURIComponent(sample.slug)}`,
+}));

@@ -106,6 +106,7 @@ export default function Workspace() {
 }
 
 function SignedInWorkspace({ client, userId }: { client: BrowserSupabase; userId: string }) {
+  const [openedCardId, setOpenedCardId] = useState<string | null>(null);
   const [draftId, setDraftId] = useState<string | null>(null);
   const [libraryRevision, setLibraryRevision] = useState(0);
   const [view, setView] = useState<"library" | "inbox" | "imports" | "groups">("library");
@@ -120,7 +121,7 @@ function SignedInWorkspace({ client, userId }: { client: BrowserSupabase; userId
         {tabs.map(([key, label]) => (
           <button key={key} aria-current={view === key ? "page" : undefined}
             className={view === key ? "button-primary text-left" : "button-secondary text-left"}
-            onClick={() => setView(key)}>{label}</button>
+            onClick={() => { setOpenedCardId(null); setView(key); }}>{label}</button>
         ))}
         <button className="button-secondary text-left" onClick={() => {
           setView("imports");
@@ -129,7 +130,7 @@ function SignedInWorkspace({ client, userId }: { client: BrowserSupabase; userId
       </nav>
       <div className="min-w-0">
         <div hidden={view !== "imports"}>
-          <ImportPanel client={client} userId={userId} onResults={setView} onBatchChanged={refresh} onDraftsChanged={refresh} onReview={(id) => {
+          <ImportPanel client={client} userId={userId} onResults={(next) => { setOpenedCardId(null); setView(next); }} onOpenCard={(id) => { setOpenedCardId(id); setView("library"); }} onBatchChanged={refresh} onDraftsChanged={refresh} onReview={(id) => {
             setDraftId(id);
             setView("inbox");
           }} />
@@ -142,7 +143,7 @@ function SignedInWorkspace({ client, userId }: { client: BrowserSupabase; userId
           </div>
         )}
         {(view === "library" || view === "groups") && (
-          <LibraryPanel key={view} client={client} userId={userId} revision={libraryRevision} groupsOnly={view === "groups"} />
+          <LibraryPanel key={openedCardId ?? view} initialCardId={openedCardId} client={client} userId={userId} revision={libraryRevision} groupsOnly={view === "groups"} />
         )}
       </div>
     </div>

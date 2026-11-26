@@ -3,6 +3,13 @@
 - Sprint 1 的登入、批次匯入、工作重試、審核與收藏已合併。50 張並行上傳、跨帳號隔離、正常登入及私人 Storage 均有隔離 Supabase 驗收。[MVP PR](https://github.com/114306084/livesave/pull/5)
 - Sprint 2 真實 Gemini 首張景點截圖已跑完 worker、七分支 Schema、草稿、修正、收藏、搜尋與重新登入。PR #6 已合併到 `e4ba293`。[真實驗收 PR](https://github.com/114306084/livesave/pull/6)
 
+## P0 品質與批次體驗
+
+- 交付安全預整理模式、人工核實時間、原始擷取對照、集中確認。
+- 批次提供選檔預覽、原始檔名、建立時間、互斥狀態統計、狀態篩選與原圖入口。
+- 繁中六案逐案回顧見 QA.md。新增獨立七類案例，真實 Gemini 與受控回歸分開。
+- 疊加於 PR #16。只驗收本機隔離環境，待代表性評測通過後另行評估整合。
+
 ## Reliability & Core UX
 
 - 已恢復本機 Sprint 6 3187。用隔離 Supabase 驗證三張示範卡片、重整、登出與重新登入。重啟步驟見 QA.md。

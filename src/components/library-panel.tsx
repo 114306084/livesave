@@ -8,17 +8,18 @@ import type { BrowserSupabase } from "./workspace";
 
 type Group = { id: string; name: string; preset_key?: string | null };
 type CardListItem = {
-  id: string; title: string; summary: string; category_id: string; archive_method: "manual" | "automatic" | null;
+  id: string; title: string; summary: string; category_id: string; archive_method: "manual" | "automatic" | null; human_reviewed_at: string | null;
   extracted_fields: Record<string, unknown>; card_images: { image_id: string }[];
 };
 
 const pageSize = 25;
 
-export function LibraryPanel({ client, userId, revision, groupsOnly = false }: {
+export function LibraryPanel({ client, userId, revision, initialCardId = null, groupsOnly = false }: {
   client: BrowserSupabase;
   userId: string;
   revision: number;
   groupsOnly?: boolean;
+  initialCardId?: string | null;
 }) {
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
   const [cards, setCards] = useState<CardListItem[]>([]);
@@ -26,7 +27,7 @@ export function LibraryPanel({ client, userId, revision, groupsOnly = false }: {
   const [collections, setCollections] = useState<Group[]>([]);
   const [memberships, setMemberships] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
-  const [cardId, setCardId] = useState<string | null>(null);
+  const [cardId, setCardId] = useState<string | null>(initialCardId);
   const [keyword, setKeyword] = useState("");
   const [category, setCategory] = useState("");
   const [collection, setCollection] = useState("");
@@ -64,7 +65,7 @@ export function LibraryPanel({ client, userId, revision, groupsOnly = false }: {
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const fields = "id,title,summary,category_id,archive_method,extracted_fields,card_images(image_id)";
+        const fields = "id,title,summary,category_id,archive_method,human_reviewed_at,extracted_fields,card_images(image_id)";
         const selection = collection ? `${fields},card_collections!inner(collection_id)` : fields;
         let query = client.from("cards").select(selection).eq("state", "confirmed").is("merged_into_id", null).eq("merged_archive", false);
         if (category) query = query.eq("category_id", category);
@@ -219,7 +220,7 @@ export function LibraryPanel({ client, userId, revision, groupsOnly = false }: {
                   {image && <Image className="size-16 shrink-0 rounded-lg bg-stone-200 object-cover" src={image}
                     alt="" width={64} height={64} unoptimized referrerPolicy="no-referrer" loading="lazy" />}
                   <span className="min-w-0">
-                    <span className="block text-xs font-medium text-teal-800">{group?.name}{card.archive_method === "automatic" ? " · 自動整理" : ""}</span>
+                    <span className="block text-xs font-medium text-teal-800">{group?.name}{card.human_reviewed_at || card.archive_method === "manual" ? " · 已人工確認或修改" : card.archive_method === "automatic" ? " · 自動整理・待人工核實" : ""}</span>
                     <span className="block font-semibold">{card.title}</span>
                     {card.summary && <span className="line-clamp-2 text-sm text-stone-600">{card.summary}</span>}
                     {keys.map((key) => {

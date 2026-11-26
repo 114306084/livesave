@@ -15,8 +15,9 @@ export type ImportItemProgress = ImportItem & {
   errorCode: JobErrorCode | null;
   imageId: string | null;
   analysis: CanonicalAnalysis | null;
+  filename?: string | null;
 };
-export type ImportProgress = { state: BatchState; items: ImportItemProgress[] };
+export type ImportProgress = { state: BatchState; createdAt?: string; items: ImportItemProgress[] };
 
 export type ImportApiErrorCode =
   | "unauthenticated"
@@ -37,6 +38,8 @@ export type CanonicalAnalysis = {
   state: Extract<JobState, "queued" | "running" | "retry_wait" | "succeeded" | "failed">;
   errorCode: JobErrorCode | null;
   draftId: string | null;
+  cardId?: string | null;
+  reviewReasons?: string[];
   cardState?: "confirmed" | "draft" | null;
   outcome: "automatic" | "review" | null;
   category: PresetCategory | null;

@@ -121,7 +121,7 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   const retry = await service.rpc("claim_analysis_jobs", { batch_limit: 1 });
   expect(retry.error).toBeNull();
   expect(retry.data[0].id).toBe(first.jobId);
-  const done = await service.rpc("complete_analysis_with_organization", {
+  const done = await service.rpc("complete_analysis_for_review", {
     reasons: ["important_field_unclear"], job_id: first.jobId, token: retry.data[0].lease_token, output: {
       title: "測試咖啡店", summary: "來源卡片",
       extraction: { category: "food", fields: { venue: "咖啡店", dish: "拿鐵", address: null, price: null, url: null } },
@@ -132,10 +132,15 @@ test("real private uploads, retry, review and library persistence", async ({ pag
 
   await nav.getByRole("button", { name: "最近匯入" }).click();
   await expect(importPanel.getByText("本批整理成果")).toBeVisible();
+  const partition = importPanel.locator('dl[aria-label="批次主要狀態"] dd');
+  const counts = await partition.allTextContents();
+  expect(counts.map(Number).reduce((sum, count) => sum + count, 0)).toBe(5);
   await importPanel.getByText("單張進度與診斷").click();
-  await importPanel.getByRole("button", { name: "審核草稿" }).first().click();
+  await importPanel.getByLabel("篩選單張狀態").selectOption("review");
+  await expect(importPanel.getByRole("button", { name: "審核草稿" })).toHaveCount(1);
+  await importPanel.getByRole("button", { name: "審核草稿" }).click();
   const review = page.getByRole("region", { name: "待審草稿" });
-  await expect(review.getByText("重要欄位需要核對")).toBeVisible();
+  await expect(review.getByText(/重要欄位需要核對/)).toBeVisible();
   await review.getByRole("checkbox", { name: /測試咖啡店/ }).check();
   await review.getByLabel("待處理項目的新類別").selectOption({ label: "旅遊" });
   await review.getByRole("button", { name: "批次改類別" }).click();

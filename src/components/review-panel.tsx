@@ -13,15 +13,19 @@ export const fieldLabels: Record<string, string> = {
 };
 
 type CardState = "draft" | "confirmed";
-type DraftSummary = { id: string; title: string; review_reasons: ReviewReason[] };
+type DraftSummary = {
+  id: string; title: string; review_reasons: ReviewReason[];
+  category_id: string; extracted_fields: Record<string, unknown>;
+  card_images: { image_id: string; user_id: string }[];
+};
 type Category = { id: string; name: string };
-type Draft = DraftSummary & { category_id: string; summary: string; extracted_fields: Record<string, unknown> };
+type Draft = DraftSummary & { category_id: string; summary: string; origin_job_id: string | null };
 type Preview = { id: string; url: string | null };
-type ReviewData = { draft: Draft; categories: Category[]; previews: Preview[] };
+type ReviewData = { draft: Draft; categories: Category[]; previews: Preview[]; original: unknown };
 
 async function loadReview(client: BrowserSupabase, id: string, state: CardState, signal: AbortSignal): Promise<ReviewData> {
   const [cardResult, categoryResult, linkResult] = await Promise.all([
-    client.from("cards").select("id, title, summary, category_id, extracted_fields")
+    client.from("cards").select("id, title, summary, category_id, extracted_fields, origin_job_id")
       .eq("id", id).eq("state", state).is("merged_into_id", null).eq("merged_archive", false).abortSignal(signal).maybeSingle().overrideTypes<Draft, { merge: false }>(),
     client.from("categories").select("id, name").order("name").abortSignal(signal).overrideTypes<Category[], { merge: false }>(),
     client.from("card_images").select("image_id").eq("card_id", id).abortSignal(signal).overrideTypes<{ image_id: string }[], { merge: false }>(),
@@ -42,7 +46,10 @@ async function loadReview(client: BrowserSupabase, id: string, state: CardState,
       for (const image of images) previews.push({ id: image.id, url: urls.get(image.object_path) ?? null });
     }
   }
-  return { draft: cardResult.data, categories: categoryResult.data, previews };
+  const original = cardResult.data.origin_job_id
+    ? await client.from("analysis_jobs").select("result").eq("id", cardResult.data.origin_job_id).abortSignal(signal).maybeSingle()
+    : null;
+  return { draft: cardResult.data, categories: categoryResult.data, previews, original: original?.data?.result };
 }
 
 export function ReviewPanel({
@@ -55,6 +62,7 @@ export function ReviewPanel({
   revision: number;
 }) {
   const [drafts, setDrafts] = useState<DraftSummary[] | null>(null);
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -90,7 +98,7 @@ export function ReviewPanel({
     async function loadDrafts() {
       try {
         const [{ data, error }, groups] = await Promise.all([
-          client.from("cards").select("id,title,review_reasons").eq("state", "draft").is("merged_into_id", null).eq("merged_archive", false)
+          client.from("cards").select("id,title,category_id,extracted_fields,review_reasons,card_images(image_id,user_id)").eq("state", "draft").is("merged_into_id", null).eq("merged_archive", false)
             .order("created_at", { ascending: false }).limit(100).abortSignal(controller.signal)
             .overrideTypes<DraftSummary[], { merge: false }>(),
           client.from("categories").select("id,name").order("name").abortSignal(controller.signal),
@@ -99,6 +107,15 @@ export function ReviewPanel({
         if (error || groups.error) throw error ?? groups.error;
         setDrafts(data);
         setCategories(groups.data);
+        const paths = [...new Set(data.flatMap(({ card_images }) => {
+          const first = card_images[0];
+          return first ? [`${first.user_id}/${first.image_id}`] : [];
+        }))];
+        if (paths.length) {
+          const signed = await client.storage.from("screenshots").createSignedUrls(paths, 300);
+          if (!controller.signal.aborted) setThumbs(Object.fromEntries(signed.data?.flatMap(({ path, signedUrl }) =>
+            path && signedUrl ? [[path.split("/").at(-1)!, signedUrl]] : []) ?? []));
+        }
         setError("");
       } catch {
         if (!controller.signal.aborted) setError("無法取得待審草稿，請重新整理。");
@@ -136,27 +153,37 @@ export function ReviewPanel({
       )}
       {drafts && drafts.length > 0 && (
         <ul className="mt-3 max-h-52 divide-y divide-stone-200 overflow-auto rounded-lg border border-stone-200">
-          {drafts.map((draft) => (
+          {drafts.map((draft) => {
+            const image = thumbs[draft.card_images[0]?.image_id];
+            const fields = Object.entries(draft.extracted_fields).filter(([, value]) => typeof value === "string" && value).slice(0, 2);
+            return (
             <li key={draft.id} className="flex items-center pl-3">
               <input
                 type="checkbox" aria-label={`選取草稿 ${draft.title}`}
                 checked={selected.includes(draft.id)}
                 onChange={(event) => setSelected((ids) => event.target.checked ? [...ids, draft.id] : ids.filter((id) => id !== draft.id))}
               />
+              {image && <a href={image} target="_blank" rel="noopener noreferrer" aria-label={`查看原圖 ${draft.title}`}>
+                <Image src={image} width={48} height={48} className="size-12 rounded object-cover" alt="" unoptimized />
+              </a>}
               <button
                 className="w-full break-words px-3 py-2 text-left text-sm hover:bg-teal-50 aria-pressed:bg-teal-50"
                 aria-pressed={draft.id === draftId}
                 onClick={() => { setNotice(""); onReview(draft.id); }}
               >
                 <span className="block font-medium">{draft.title}</span>
+                <span className="block text-xs">{categories.find(({ id }) => id === draft.category_id)?.name}
+                  {fields.map(([key, value]) => ` · ${fieldLabels[key] ?? key}：${String(value)}`)}
+                </span>
                 <span className="block text-xs text-stone-600">
                   {(draft.review_reasons ?? []).map((reason) => reviewReasonLabels[reason]).join(" · ") || "等待人工確認"}
                 </span>
               </button>
             </li>
-          ))}
+          ); })}
         </ul>
       )}
+      {draftId && <button type="button" className="button-secondary mt-3" onClick={() => onReview(null)}>稍後處理</button>}
       {draftId && (
         <DraftEditor
           key={draftId}
@@ -261,6 +288,10 @@ export function DraftEditor({
           <button className="button-secondary" onClick={() => setRefresh((current) => current + 1)}>重新載入圖片</button>
         </div>
         <div className="grid gap-3">
+          {review.original != null && <details className="text-sm">
+            <summary className="cursor-pointer">原始 AI 擷取</summary>
+            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(review.original, null, 2)}</pre>
+          </details>}
           {review.previews.length === 0 && <p className="text-sm text-stone-600">沒有可顯示的原圖。</p>}
           {review.previews.map(({ id: imageId, url }, index) => url ? (
             <Image

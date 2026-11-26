@@ -4,12 +4,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { chromium, type Page } from "@playwright/test";
 import sharp from "sharp";
 import { expect, it, vi } from "vitest";
-import { traditionalChineseCases } from "./fixtures/gemini-benchmark-zh";
+import { independentChineseCases, traditionalChineseCases } from "./fixtures/gemini-benchmark-zh";
 import { benchmarkCases } from "./fixtures/gemini-benchmark";
 import { GeminiFreeProvider } from "../src/server/ai/gemini";
 import { AnalysisFailure } from "../src/server/ai/provider";
 import { analysisOutputJsonSchema } from "../src/contracts/analysis";
-import { organizationReasons } from "../src/contracts/organization";
+import { preorganizationReasons } from "../src/contracts/organization";
 import { geminiFreeModel } from "../src/contracts/gemini";
 
 // Bridge Next.js's server module marker in this Node-only harness.
@@ -42,8 +42,8 @@ async function capture(page: Page, sample: Sample): Promise<Capture> {
 }
 
 it.skipIf(process.env.LIVESAVE_VERIFY_GEMINI_BENCHMARK !== "1")("measures the confirmed free project on all captured public screenshots", async () => {
-  const corpus = process.env.LIVESAVE_BENCHMARK_CORPUS === "zh-tw" ? "zh-tw" : "en";
-  const cases = corpus === "zh-tw" ? traditionalChineseCases : benchmarkCases;
+  const corpus = process.env.LIVESAVE_BENCHMARK_CORPUS ?? "en";
+  const cases = corpus === "zh-new" ? independentChineseCases : corpus === "zh-tw" ? traditionalChineseCases : benchmarkCases;
   const key = process.env.GEMINI_API_KEY;
   const output = process.env.LIVESAVE_BENCHMARK_OUTPUT;
   if (!key || process.env.GEMINI_FREE_PROJECT_CONFIRMED !== "true" || !output?.startsWith("/")) {
@@ -111,7 +111,7 @@ it.skipIf(process.env.LIVESAVE_VERIFY_GEMINI_BENCHMARK !== "1")("measures the co
         result.fieldMissing = !value?.trim();
         result.fieldCorrect = !!value && normalize(value).includes(normalize(sample.visible));
         if (sample.absent) result.absentFieldNull = fields[sample.absent] === null;
-        result.automatic = organizationReasons(answer).length === 0;
+        result.automatic = preorganizationReasons(answer).length === 0;
         result.wrongAutomatic = result.automatic && (!result.correct || !result.fieldCorrect || result.absentFieldNull === false);
       } catch (error) {
         result.failure = error instanceof AnalysisFailure
@@ -148,12 +148,13 @@ it.skipIf(process.env.LIVESAVE_VERIFY_GEMINI_BENCHMARK !== "1")("measures the co
       importantFieldMissing: count(successful, "fieldMissing"),
       expectedAbsentScored: successful.filter((row) => row.absentFieldNull !== undefined).length,
       expectedAbsentCorrect: successful.filter((row) => row.absentFieldNull).length,
+      automaticCoverage: ratio(automatic.length, archiveScored.length),
       p50Ms: latencies[Math.ceil(latencies.length * 0.5) - 1],
       p95Ms: latencies[Math.ceil(latencies.length * 0.95) - 1], coverage,
       samples: results,
     };
     await writeFile(`${output}/summary.json`, JSON.stringify(evidence, null, 2) + "\n", { mode: 0o600 });
   }
-  expect(captures.length, "Complete public source capture").toBe(21);
-  expect(results.length, "See the sanitized evidence for provider failures").toBe(21);
+  expect(captures.length, "Complete public source capture").toBe(cases.length);
+  expect(results.length, "See the sanitized evidence for provider failures").toBe(cases.length);
 }, 1_500_000);
