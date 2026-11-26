@@ -225,11 +225,13 @@ export function ReviewPanel({
             const fields = reviewFields(draft, group);
             return (
             <li key={draft.id} className="library-card grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-2 p-3">
+              <label className="grid size-11 cursor-pointer place-items-center self-start rounded-lg hover:bg-orange-50">
               <input
-                className="size-5 self-start" type="checkbox" aria-label={`選取草稿 ${draft.title}`}
+                className="size-5" type="checkbox" aria-label={`選取草稿 ${draft.title}`}
                 checked={selected.includes(draft.id)}
                 onChange={(event) => setSelected((ids) => event.target.checked ? [...ids, draft.id] : ids.filter((id) => id !== draft.id))}
               />
+              </label>
               <div className="flex min-w-0 items-start gap-2">
               {image && <a href={image} target="_blank" rel="noopener noreferrer" aria-label={`查看原圖 ${draft.title}`}>
                 <ScreenshotThumbnail url={image} title={draft.title} hasSource compact />
