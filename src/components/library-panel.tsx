@@ -174,7 +174,7 @@ export function LibraryPanel({ client, userId, revision, initialCardId = null, g
     <section className="panel" aria-labelledby="library-heading">
       <h2 className="text-xl font-semibold" id="library-heading">{groupsOnly ? "分類與收藏集合" : "收藏庫"}</h2>
       {error && <p role="alert" className="mt-2 text-red-800">{error}</p>}
-      {saved && <p role="status" className="mt-2 text-teal-800">{saved}</p>}
+      {saved && <p role="status" className="mt-2 paper-feedback">{saved}</p>}
       {!groupsOnly && <>
       <div className="mt-4 grid gap-3 lg:grid-cols-3">
         <label className="grid gap-1 text-sm">搜尋收藏
@@ -217,10 +217,10 @@ export function LibraryPanel({ client, userId, revision, initialCardId = null, g
                   setMemberships([]);
                   setCardId(card.id === cardId ? null : card.id);
                 }}>
-                  <ScreenshotThumbnail url={image} title={card.title} category={group?.preset_key} hasSource={card.card_images.length > 0} />
+                  <span className="album-photo"><ScreenshotThumbnail url={image} title={card.title} category={group?.preset_key} hasSource={card.card_images.length > 0} /></span>
                   <span className="grid min-w-0 gap-1.5 p-4">
                     {group && <span className="category-chip w-fit px-2.5 py-1 text-xs" data-tone={categoryTheme(group.preset_key).color}>{group.name}</span>}
-                    <span className="text-xs text-[var(--muted)]">{card.human_reviewed_at || card.archive_method === "manual" ? " · 已人工確認或修改" : card.archive_method === "automatic" ? " · 自動整理・待人工核實" : ""}</span>
+                    <span className="text-xs text-[var(--muted)]">{card.human_reviewed_at || card.archive_method === "manual" ? "已人工確認或修改" : card.archive_method === "automatic" ? "自動整理・待人工核實" : ""}</span>
                     <span className="block font-semibold">{card.title}</span>
                     {card.summary && <span className="line-clamp-2 text-sm text-stone-600">{card.summary}</span>}
                     {keys.map((key) => {

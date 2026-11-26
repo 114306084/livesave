@@ -426,14 +426,14 @@ export function ImportPanel({
           {progress.createdAt && <p className="text-sm text-stone-600">建立於 <time dateTime={progress.createdAt}>
             {new Intl.DateTimeFormat("zh-TW", { dateStyle: "medium", timeStyle: "short" }).format(new Date(progress.createdAt))}
           </time></p>}
-          <progress aria-label="批次完成張數" className="mt-2 w-full accent-teal-800" max={progress.items.length} value={finishedCount} />
+          <progress aria-label="批次完成張數" className="mt-2 w-full" max={progress.items.length} value={finishedCount} />
           <dl aria-label="批次主要狀態" className="my-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
             {Object.entries(batchStates).map(([key, title]) => <div key={key} className="rounded bg-stone-100 p-2">
               <dt>{title}</dt><dd>{byState[key as keyof typeof batchStates]?.length ?? 0}</dd>
             </div>)}
           </dl>
           {settled && (
-            <div className="my-4 rounded-xl bg-teal-50 p-4 text-sm text-teal-950">
+            <div className="my-4 rounded-xl paper-summary p-4 text-sm">
               <h3 className="font-semibold">本批整理成果</h3>
               <dl className="mt-2 grid grid-cols-3 gap-2">
                 {[["自動整理", automatic], ["需確認", review], ["分析失敗", failed]].map(([label, count]) =>

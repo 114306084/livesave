@@ -138,7 +138,7 @@ export function ReviewPanel({
         </div>
       </div>
       {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
-      {notice && <p role="status" className="mt-3 text-sm text-teal-800">{notice}</p>}
+      {notice && <p role="status" className="mt-3 text-sm paper-feedback">{notice}</p>}
       {!drafts && !error && <p role="status" className="mt-3 text-sm text-stone-600">正在讀取草稿…</p>}
       {drafts?.length === 0 && <p className="mt-3 text-sm text-stone-600">目前沒有待審草稿。</p>}
       {selected.length > 0 && (
@@ -168,7 +168,7 @@ export function ReviewPanel({
                 <ScreenshotThumbnail url={image} title={draft.title} hasSource compact />
               </a>}
               <button
-                className="min-w-0 flex-1 break-words rounded-xl px-2 py-2 text-left text-sm hover:bg-violet-50 aria-pressed:bg-violet-50"
+                className="min-w-0 flex-1 break-words rounded-xl px-2 py-2 text-left text-sm paper-row"
                 aria-pressed={draft.id === draftId}
                 onClick={() => { setNotice(""); onReview(draft.id); }}
               >
