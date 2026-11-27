@@ -42,8 +42,36 @@ select public.create_import_batch('${owner}',1);
 select set_config('request.jwt.claim.sub','${owner}',false);
 select public.resolve_merge_suggestion('${merge}','accept');
 `);
+const sampleSize = Number(process.env.LIVESAVE_SEARCH_SAMPLE_ROWS ?? 10000);
+if (!Number.isSafeInteger(sampleSize) || sampleSize < 1 || sampleSize > 1000000) {
+  throw Error("LIVESAVE_SEARCH_SAMPLE_ROWS must be in 1–1000000");
+}
+run(`
+insert into public.cards(user_id,category_id,title,summary,extracted_fields,state)
+select '${owner}', category.id, '搜尋測試 '||n, repeat('路線與收藏段落 ', 20),
+       jsonb_build_object('notes', repeat(n::text||' 餐廳  ＡＢＣ ', 12)), 'confirmed'
+from public.categories category cross join generate_series(1,${sampleSize}) n
+where category.user_id='${owner}' and category.preset_key='other';
+`);
+const cardsBytes = () => Number(run("select pg_total_relation_size('public.cards');")
+  .match(/^\s*(\d+)\s*$/m)?.[1]);
 for (const migration of readdirSync("supabase/migrations").filter((name) => name > "20261124000000").sort()) {
-  run(readFileSync(`supabase/migrations/${migration}`, "utf8"));
+  const sql = readFileSync(`supabase/migrations/${migration}`, "utf8");
+  if (migration.includes("normalized_card_search")) {
+    const beforeBytes = cardsBytes();
+    const report = run(sql.replace(/commit;\s*$/i, `
+      select mode from pg_locks
+      where pid = pg_backend_pid() and relation = 'public.cards'::regclass and granted;
+      select pg_wal_lsn_diff(pg_current_wal_insert_lsn(), :'wal_before') as generated_wal_bytes;
+      commit;`).replace(/begin;/i, `\\timing on
+select pg_current_wal_insert_lsn() as wal_before \\gset
+begin;
+set local lock_timeout = '5s';`));
+    if (!report.includes("AccessExclusiveLock")) throw Error("Expected search rewrite lock");
+    console.log(JSON.stringify({ searchRewrite: { sampleSize, beforeBytes, afterBytes: cardsBytes(), psql: report.trim() } }));
+  } else {
+    run(sql);
+  }
   console.log(`PASS applied ${migration}`);
 }
 run(`

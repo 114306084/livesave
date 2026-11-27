@@ -157,3 +157,53 @@ Playwright 的 401 與網路中斷使用攔截回應，登入、重新登入、�
 | 本批次審核 PR | 第五，待審查 | 新 RPC 依快照做同一交易確認，且保留舊卡片編輯路徑。 |
 
 這些判定允許開始 code review。PR 保持 Draft。正式操作前先取得授權，備份 PostgreSQL（保留 roles／policies 及 Migration 清單）與私人 Storage 原始物件，另在隔離環境試還原並核對跨帳號權限。關閉 Worker 發送，先套協定相容 Migration，再完整發佈安全預整理版本。遇到問題先切回舊應用，保留已套用的新增欄位及已寫入資料。若必須回復資料庫，先將備份還原至隔離環境，核對上線期間新增資料後再決定切換。30 張真實端到端、實際人工讀圖、備份回復演練、隔離雲端設定和正式批准仍是部署門檻。
+
+## #18 後發布驗收（2026-11-27）
+
+GitHub 核對 main `e675ca94`，#14 `f2d7ea3c` → #15 `e10270cb` → #16 `fefd38f8` → #17 `95c194e0` → #18 `323f47a7` 均為開啟的 Draft。原 3192 未監聽。本輪在新建的 loopback Supabase 與獨立工作區執行。
+
+### 8 → 30 張生活情境與受控審核
+
+- 先產生 8 張暖身圖，再擴至 30 張。20 張用交通部觀光署公開資料的店名、區域、活動名及日期製作生活情境畫面，10 張為自製筆記、購物與備忘。圖面以 Chromium 本地呈現，省略聯絡人、電話、詳細地址與原站圖片。畫面採自製排版，活動日期刻意遮蔽，兩張同名餐廳分屬不同縣市。樣本來源、資料 ID 及類別見 [素材清單](tests/fixtures/release-lifestyle.json)。[景點](https://data.gov.tw/dataset/7777) · [活動](https://data.gov.tw/dataset/7778) · [餐飲](https://data.gov.tw/dataset/7779) · [住宿](https://data.gov.tw/dataset/7780) · [政府資料開放授權條款第 1 版](https://data.gov.tw/license)
+- 30 張 Playwright 使用實際私人 Storage 與受控擷取欄位。七類混選，在已登入且 30 張待審可見時開始，到收藏成功訊息出現時結束。390px **250 ms**、1440px **217 ms**，各 30／30、4 次點擊、0 次下拉、0 次進詳細編輯，保有七類與 30 個來源關聯，兩種寬度都沒有水平溢出。計時範圍是自動操作與本機回應。人工讀圖時間、模型品質與從匯入開始的時間尚未量測。另以一般匯入測試驗證 5／30／50 張、重試與重登。
+- 102 張回歸覆蓋第三頁及伺服器端類別篩選。每頁最多 50 張，批次選取只影響當頁，篩選或翻頁會清除選取。預覽顯示缺圖及已偵測的簽名或縮圖錯誤，這兩種情況要求個別核對。遠端改標題後確認會失敗，卡片維持草稿，回到更新後清單且需重新勾選。批次改類別保留來源及草稿狀態。Storage 可讀性提醒來自瀏覽器已偵測到的失敗，資料庫確認時仍核對卡片快照和來源關聯。長時間開著預覽時，短效原圖連結可透過「重新整理草稿」重簽。
+- 這輪 Gemini 真實請求 **0 次**。沒有取得當下同一金鑰專案的未連結帳單及可用配額證明，歷史 6／7 結果留在原章節。兩批可重現圖面包含公開資料改編及自製素材，30 張原生生活截圖與真實 Gemini 從匯入到收藏的資料品質仍待驗證。只有在確認 AI Studio 專案與金鑰相符、未連結帳單且有配額後，才從 8 張開始。採原本 429 冷卻、503 可重試及 worker 退避規則。
+
+### 搜尋遷移、應用回切與備份還原
+
+- 在 main schema 植入兩帳號、舊草稿與收藏、分類集合、多來源、匯入與合併資料，再依 Draft 鏈的順序套用四支 migration。#15 無 migration。驗證搜尋、舊欄位讀寫、合併拆分、權限和新確認交易。用舊版 main 與新版連同一個已升級的隔離資料庫，從新版確認草稿、以 main 搜尋並編輯摘要，再用新版讀回修改。人工確認時間及欄位保留。
+- #16 在另外 10,000 筆合成卡片量到 `ALTER TABLE` **546.374 ms**。交易中觀測到 `AccessExclusiveLock`；`cards` 總大小 **18,743,296 → 18,448,384 bytes**，同期 WAL **17,998,536 bytes**。表重寫可消除既有膨脹，表大小差額不能用來估算暫時磁碟上限。持鎖延遲與瞬間磁碟峰值需用接近發布資料量和並行負載的環境再量。
+- 實際把 PostgreSQL `public` 資料與 `auth.users/identities` 還原到另一套同 migration 版本的空 Supabase。備份包含 public schema、角色（省略角色密碼）及 11 筆 migration 檔名與 SHA-256；目的端角色、schema 和 policies 由乾淨的 Supabase 與相同 migrations 建立，再核對 RLS 定義和實際權限。5 個合成私人原圖取自 Storage 原始位元組並全部以 SHA-256 驗證回存。所有者可登入、簽名讀圖、搜尋及修改，另一帳號與匿名都無法讀寫卡片或簽名。此演練使用既有 schema 與角色恢復應用資料。實際部署環境的自訂角色、平台設定、備份保留、PITR 和完整規模仍需獨立驗收。
+- 測試環境為 Supabase CLI 3.2.0 native、PostgreSQL 17。只需本機專用環境並暫停 worker 即可重跑。升級腳本以 main-only migration 的空庫為來源，指定 `LIVESAVE_DISPOSABLE_UPGRADE=1`、`LIVESAVE_UPGRADE_DATABASE_URL` 和 `LIVESAVE_PSQL` 執行 `node scripts/rehearse-review-upgrade.mjs`。以 `LIVESAVE_SEARCH_SAMPLE_ROWS` 選取 1 至 1,000,000 筆重寫樣本。備份回復需要另一套以全部 migrations 初始化的空庫，使用兩份 Supabase native start JSON 日誌執行下列指令。輸出目錄保持私有且留在 repo 外。
+
+```sh
+umask 077
+LIVESAVE_DISPOSABLE_RESTORE=1 LIVESAVE_POSTGRES_BIN="$PG_BIN" \
+  node scripts/rehearse-release-restore.mjs "$UPGRADED_LOG" "$FRESH_LOG" "$BACKUP_DIR"
+```
+
+- 回切瀏覽器驗收先將 main 與目前分支各自 build，兩份 build 都使用升級後的 loopback Supabase。啟動 main 於另一個本機連接埠，設定現有整合測試的 `LIVESAVE_TEST_SUPABASE_*` 與 `LIVESAVE_VERIFY_LOCAL_SUPABASE=1`，另設 `LIVESAVE_REHEARSAL_MAIN_URL` 指向 main，執行 `npm run test:e2e -- tests/e2e/release-recovery.spec.ts`。
+- 本機 lint、typecheck、production build、72 項 Vitest（含隔離 Supabase integration）、9 項 Playwright 通過。額外單跑 Supabase integration 亦通過。真實 Gemini 與舊 Sprint 5 專用回復案例保持選用，這輪以 main → #18 的回復案例驗證。CI 的 Supabase integration 會執行混合 30 張、導覽與過期預覽回歸。見 [量測資料](tests/fixtures/release-rehearsal-evidence.json) 與 [發布門檻](TASKS.md)。
+
+### 真人驗收（需使用者參與）
+
+使用 8 張和 30 張各自的本機登入帳號。兩批都是已備好的待審草稿。重新建立操作環境時，在已確認隔離的本機 Supabase 啟動 app，並執行：
+
+```sh
+umask 077
+node scripts/render-release-corpus.mjs "$PILOT_DIR" 8
+node scripts/render-release-corpus.mjs "$MIXED_DIR" 30
+LIVESAVE_DISPOSABLE_REVIEW=1 node scripts/prepare-release-review.mjs \
+  "$START_LOG" "$PILOT_DIR" "$LOCAL_APP_URL" "$PILOT_LOGIN"
+LIVESAVE_DISPOSABLE_REVIEW=1 node scripts/prepare-release-review.mjs \
+  "$START_LOG" "$MIXED_DIR" "$LOCAL_APP_URL" "$MIXED_LOGIN"
+```
+
+1. 用 8 張帳號登入。到「待處理」，開兩張同名餐廳的原圖並對照不同縣市。開活動原圖，判定遮蔽的日期是否應留空。
+2. 用 30 張帳號登入。清單出現且可操作時開始計時。看每張原圖，修正需要處理的類別或欄位，然後選取本頁、預覽並逐張核對警示。看到收藏成功訊息時停止計時。如故意保留某張，記錄該張及理由。
+3. 在收藏庫回查同名配對、缺值、原圖、類別和人工編輯。若曾誤確認，記錄發現與修正方式。只在表內寫樣本 ID 與觀察。
+
+| 操作者代號 | 裝置寬度 | 張數 | 開始／結束 | 審核總時長 | 看圖或編輯次數 | 警示／修正／保留 | 誤確認與備註 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| | | 8 | | | | | |
+| | | 30 | | | | | |

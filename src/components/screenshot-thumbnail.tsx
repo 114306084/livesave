@@ -15,8 +15,8 @@ export function categoryTheme(category?: string | null) {
   return themes[category ?? ""] ?? themes.other;
 }
 
-export function ScreenshotThumbnail({ url, title, category, hasSource, compact = false }: {
-  url?: string; title: string; category?: string | null; hasSource: boolean; compact?: boolean;
+export function ScreenshotThumbnail({ url, title, category, hasSource, compact = false, onUnavailable }: {
+  url?: string; title: string; category?: string | null; hasSource: boolean; compact?: boolean; onUnavailable?: () => void;
 }) {
   const [failedUrl, setFailedUrl] = useState<string>();
   const theme = categoryTheme(category);
@@ -24,7 +24,7 @@ export function ScreenshotThumbnail({ url, title, category, hasSource, compact =
     <span className={`screenshot-thumbnail${compact ? " screenshot-thumbnail--compact" : ""}`} data-tone={theme.color}>
       {url && url !== failedUrl ? (
         <Image src={url} width={640} height={480} alt={`截圖縮圖：${title}`} unoptimized
-          loading="lazy" referrerPolicy="no-referrer" onError={() => setFailedUrl(url)} />
+          loading="lazy" referrerPolicy="no-referrer" onError={() => { setFailedUrl(url); onUnavailable?.(); }} />
       ) : (
         <span className="screenshot-placeholder">
           <span aria-hidden="true">{theme.icon}</span>
