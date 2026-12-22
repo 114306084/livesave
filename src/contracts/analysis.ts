@@ -72,6 +72,7 @@ export const analysisInstructions = [
   "Choose one category and write a short title and summary based only on the screenshot.",
   "For category fields, return null when missing or unclear.",
   "Copy dates, prices, addresses and URLs verbatim. Do not infer missing parts or currencies.",
+  "If the screenshot warns against something, never present it as a recommendation. State the warning or leave it out.",
   "For food and travel, if a complete Google Maps URL appears, copy it verbatim to url.",
   "For lodging, optionally copy a complete officialUrl and bookingUrl separately when those URLs are visibly written. Never construct them from names, brands or partial URLs.",
   "For events, keep dateText and deadlineText verbatim and separate. Optionally include startDateTime or endDateTime in ISO 8601 only if each exact date, time and UTC offset is explicit in the screenshot. Never infer an offset, end date or duration.",
