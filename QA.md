@@ -213,3 +213,16 @@ LIVESAVE_DISPOSABLE_REVIEW=1 node scripts/prepare-release-review.mjs \
 `tests/e2e/correct-and-find.spec.ts` 在隔離 Supabase 以 390px 驗證整段流程，使用 30 張受控草稿：開啟第 21 張後原圖與標題都在畫面內、七個類別的欄位都可填寫、改類別並補店家與地址、重新載入圖片時保留未儲存的修改、確認後接到下一張、以「台北 咖啡」和「咖啡 臺北」找回，以及 9 張合格圖片加 1 張 HEIC 只略過後者。`tests/search.test.ts` 在 PGlite 先寫入卡片再套用搜尋 Migration，驗證既有卡片可搜尋。這些是受控測試，不代表 AI 品質或真人操作時間。
 
 Migration `20261222000100` 重建 `search_normalized`，套用期間會重寫 `cards` 並持有獨占鎖。它與 `20261126000100` 的鎖定及磁碟量測應在發布前一起進行。回切時保留此 Migration 即可，#19 的應用程式仍可查詢同名欄位。
+
+## 真實手機截圖量測
+
+`tests/real-screenshots.test.ts` 讀取 Repository 之外的目錄，內含遮蔽個資後的圖片與 `cases.json`（格式見 `tests/support/screenshot-score.ts`）。標準答案須在看到模型輸出前寫好，圖片雜湊不符時會停止。它分開計算分類、欄位、憑空補值、抄到廣告或其他區塊的價格，以及事後能否用關鍵字找回。服務失敗另列，遇 429 停止。
+
+確認 Gemini 專案未連結帳單並有剩餘額度後執行：
+
+```sh
+LIVESAVE_VERIFY_REAL_SCREENSHOTS=1 LIVESAVE_REAL_SCREENSHOTS=/absolute/path/pilot-8 \
+  node --env-file=.env.local node_modules/vitest/vitest.mjs run tests/real-screenshots.test.ts
+```
+
+結果含模型原始輸出，寫在同一個私人目錄，不提交到 Git。
