@@ -73,10 +73,13 @@ export function smartActions(card: ActionCard): SmartAction[] {
       : null;
     return [{ kind: "calendar", label: event ? "加入行事曆" : "確認活動日期", source: event ? "validated" : "screenshot", needsConfirmation: !event, imageIds, event }];
   }
-  if (category !== "food" && category !== "travel" && category !== "lodging") return [];
-  const name = named(field(fields, category === "food" ? "venue" : category === "lodging" ? "property" : "place") ??
-    (category === "travel" ? field(fields, "destination") : null));
-  const location = address(field(fields, "address"));
+  if (category !== "food" && category !== "travel" && category !== "lodging" && category !== "shopping") return [];
+  const nameKeys = { food: ["venue"], travel: ["place", "destination"], lodging: ["property"], shopping: ["product"] }[category];
+  const name = named(nameKeys.map((key) => field(fields, key)).find(Boolean) ?? null);
+  // A district alone still narrows a search, but only a street address identifies one branch.
+  const area = named(field(fields, "address")) ??
+    (category === "travel" && field(fields, "destination") !== name ? named(field(fields, "destination")) : null);
+  const exact = address(field(fields, "address"));
   const actions: SmartAction[] = [];
   const urls = [...new Set(["url", "officialUrl", "bookingUrl"].map((key) => field(fields, key)).filter(Boolean))];
   const extracted = urls.flatMap((raw) => {
@@ -85,15 +88,16 @@ export function smartActions(card: ActionCard): SmartAction[] {
   });
   const map = extracted.find(({ url }) => mapsUrl(url));
   if (map) actions.push({ kind: "maps", label: "擷取的 Google Maps 連結", url: map.raw, source: "screenshot", needsConfirmation: false, imageIds });
-  else if (name && location) {
-    const url = withQuery("https://www.google.com/maps/search/", { api: "1", query: `${name} ${location}` });
-    if (url.length <= 2048) actions.push({ kind: "maps", label: "在 Google Maps 搜尋", url, source: "generated", needsConfirmation: false, imageIds });
+  else if (name && category !== "shopping") {
+    const url = withQuery("https://www.google.com/maps/search/", { api: "1", query: [name, area].filter(Boolean).join(" ") });
+    const label = exact ? "在 Google Maps 搜尋" : "在 Google Maps 搜尋（請核對地點）";
+    if (url.length <= 2048) actions.push({ kind: "maps", label, url, source: "generated", needsConfirmation: false, imageIds });
   }
-  if (category !== "lodging") return actions;
   let hasBooking = false;
   for (const { url, raw } of extracted) {
-    if (mapsUrl(url)) continue;
-    const platform = provider(url.hostname);
+    // A Google-looking address that is not a plain map link may be a redirect or a lookalike.
+    if (mapsUrl(url) || /(?:^|\.)(?:google|goo)\./i.test(url.hostname)) continue;
+    const platform = category === "lodging" && provider(url.hostname);
     if (platform && /^\/(?:hotel|[a-z]{2}(?:-[a-z]{2})?\/hotel|[^/]+\/hotel|[^/]+\/[^/]+\/hotel)(?:\/|$)/i.test(url.pathname)) {
       actions.unshift({ kind: "booking", label: `擷取的 ${platform} 訂房連結`, url: raw, source: "screenshot", needsConfirmation: false, imageIds });
       hasBooking = true;
@@ -102,13 +106,23 @@ export function smartActions(card: ActionCard): SmartAction[] {
     }
   }
   if (name) {
-    const terms = [name, location].filter(Boolean).join(" ");
-    const search = (label: string, suffix: string): SmartAction => ({
-      kind: "search", label, url: withQuery("https://www.google.com/search", { q: `${terms} ${suffix}` }),
-      source: "generated", needsConfirmation: false, imageIds,
-    });
-    actions.push(search("搜尋官方網站", "官方網站"));
-    if (!hasBooking) actions.push(search("搜尋訂房", "訂房"));
+    const link = (label: string, url: string) => {
+      if (url.length <= 2048) actions.push({ kind: "search", label, url, source: "generated", needsConfirmation: false, imageIds });
+    };
+    const search = (label: string, ...terms: (string | null)[]) =>
+      link(label, withQuery("https://www.google.com/search", { q: terms.filter(Boolean).join(" ") }));
+    if (category === "food") search("搜尋菜單與訂位", name, area, "菜單 訂位");
+    if (category === "travel") search("搜尋旅遊資訊", name, area, "旅遊");
+    if (category === "lodging") {
+      if (!hasBooking) search("搜尋訂房", name, area, "訂房");
+      search("搜尋官方網站", name, area, "官方網站");
+    }
+    if (category === "shopping") {
+      const brand = named(field(fields, "brand"));
+      const product = brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ${name}` : name;
+      if (/蝦皮|shopee/iu.test(field(fields, "seller") ?? "")) link("在蝦皮搜尋", withQuery("https://shopee.tw/search", { keyword: product }));
+      search("搜尋商品", product);
+    }
   }
   return actions;
 }

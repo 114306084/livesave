@@ -2,8 +2,29 @@ import { expect, it } from "vitest";
 import { calendarFile, calendarUrl, smartActions, type ActionCard } from "../src/contracts/smart-actions";
 const card = (category: ActionCard["category"], fields: ActionCard["fields"]): ActionCard => ({ id: "card", category, fields, imageIds: ["original"] });
 
-it("requires a useful address to disambiguate maps and preserves source", () => {
-  expect(smartActions(card("food", { venue: "同名咖啡", address: "台北" }))).toEqual([]);
+const queries = (category: ActionCard["category"], fields: ActionCard["fields"]) => smartActions(card(category, fields)).map((action) => {
+  if (action.kind === "calendar") throw Error("expected a link");
+  const params = new URL(action.url).searchParams;
+  return [action.label, params.get("query") ?? params.get("q") ?? params.get("keyword")];
+});
+
+it("offers searches when the screenshot has a name but no link", () => {
+  expect(queries("food", { venue: "同名咖啡", address: "信義區" })).toEqual([
+    ["在 Google Maps 搜尋（請核對地點）", "同名咖啡 信義區"], ["搜尋菜單與訂位", "同名咖啡 信義區 菜單 訂位"],
+  ]);
+  expect(queries("travel", { destination: "阿里山", place: "奮起湖" })[0]).toEqual(["在 Google Maps 搜尋（請核對地點）", "奮起湖 阿里山"]);
+  expect(queries("travel", { destination: "阿里山" })[0][1]).toBe("阿里山");
+  expect(queries("lodging", { property: "曉宅山" }).map(([label]) => label)).toEqual(["在 Google Maps 搜尋（請核對地點）", "搜尋訂房", "搜尋官方網站"]);
+  expect(queries("shopping", { product: "兒童相機", brand: "TOPSON", seller: "蝦皮直營" })).toEqual([
+    ["在蝦皮搜尋", "TOPSON 兒童相機"], ["搜尋商品", "TOPSON 兒童相機"],
+  ]);
+  expect(queries("shopping", { product: "Calypso 遮瑕膏", brand: "calypso" })).toEqual([["搜尋商品", "Calypso 遮瑕膏"]]);
+  expect(smartActions(card("shopping", { product: null, brand: "TOPSON" }))).toEqual([]);
+  expect(smartActions(card("food", { venue: "同名咖啡", url: "https://cafe.example.com/menu" })))
+    .toContainEqual(expect.objectContaining({ kind: "website", source: "screenshot", needsConfirmation: true }));
+});
+
+it("marks a street address as precise and preserves source", () => {
   expect(smartActions(card("food", { venue: "疑似同名咖啡", address: "台北市中山路12號" }))).toEqual([]);
   const [result] = smartActions(card("food", { venue: "同名咖啡 & 茶", address: "台北市中山路12號" }));
   expect(result).toMatchObject({ kind: "maps", source: "generated", imageIds: ["original"] });
@@ -23,7 +44,7 @@ it("keeps lodging websites and booking sources distinct and avoids guessing unna
   expect(smartActions(card("lodging", { property: "未知", url: "https://127.0.0.1/admin" }))).toEqual([]);
   expect(smartActions(card("lodging", { property: "曙光旅館", officialUrl: "https://stay.example.com/",
     bookingUrl: "https://www.booking.com/hotel/tw/sunrise.html" }))).toMatchObject([
-    { kind: "booking", source: "screenshot" }, { kind: "website", needsConfirmation: true },
+    { kind: "booking", source: "screenshot" }, { kind: "maps", source: "generated" }, { kind: "website", needsConfirmation: true },
     { kind: "search", source: "generated" },
   ]);
 });

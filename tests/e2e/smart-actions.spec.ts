@@ -21,6 +21,8 @@ test("shows safe mobile links and exports a user-confirmed calendar event", asyn
     ["food", "同名咖啡店", { venue: "同名咖啡 & 茶", address: "台北市中山路12號" }],
     ["event", "公開競賽", { eventName: "公開競賽", dateText: "11/30 上午九點", deadlineText: "11/25" }],
     ["lodging", "曙光旅館", { property: "曙光旅館", officialUrl: "https://stay.example.com", bookingUrl: "https://www.agoda.com/tw-zh/sunrise/hotel/taipei-tw.html", price: "NT$3000" }],
+    ["food", "牛排約會餐廳", { venue: "benjamin butter", address: "信義區" }],
+    ["shopping", "兒童相機", { product: "兒童相機", brand: "TOPSON", seller: "蝦皮直營" }],
   ] as const;
   const saved = await db.from("cards").insert(cases.map(([category, title, fields]) => ({
     user_id, category_id: categories.data!.find(({ preset_key }) => preset_key === category)!.id,
@@ -32,7 +34,7 @@ test("shows safe mobile links and exports a user-confirmed calendar event", asyn
   await page.getByLabel("密碼").fill(password);
   await page.getByRole("button", { name: "登入", exact: true }).click();
   const library = page.getByRole("region", { name: "收藏庫" });
-  const link = library.getByRole("link", { name: "在 Google Maps 搜尋" });
+  const link = library.getByRole("listitem").filter({ hasText: "同名咖啡店" }).getByRole("link", { name: "在 Google Maps 搜尋" });
   const href = new URL((await link.getAttribute("href"))!);
   expect(href.host).toBe("www.google.com");
   expect(href.searchParams.get("query")).toBe("同名咖啡 & 茶 台北市中山路12號");
@@ -44,6 +46,10 @@ test("shows safe mobile links and exports a user-confirmed calendar event", asyn
   await popup.close();
 
   await expect(library.getByRole("link", { name: "擷取的 Agoda 訂房連結" })).toBeVisible();
+  const nearby = library.getByRole("listitem").filter({ hasText: "牛排約會餐廳" });
+  await expect(nearby.getByRole("link", { name: "在 Google Maps 搜尋（請核對地點）" })).toHaveAttribute("href", /query=benjamin\+butter\+/);
+  await expect(nearby.getByRole("link", { name: "搜尋菜單與訂位" })).toBeVisible();
+  await expect(library.getByRole("link", { name: "在蝦皮搜尋" })).toHaveAttribute("href", /^https:\/\/shopee\.tw\/search\?keyword=TOPSON/);
   await library.getByRole("button", { name: /曙光旅館/ }).click();
   await expect(library.getByRole("link", { name: /前往 stay/ })).toHaveCount(0);
   await library.getByRole("button", { name: /查看擷取網址/ }).click();
