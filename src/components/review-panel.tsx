@@ -153,6 +153,39 @@ export function ReviewPanel({
     }
   }
 
+  /** Drops handled drafts from the page and opens the one after the draft being read. */
+  function moveOn(ids: string[]) {
+    const position = visibleDrafts.findIndex(({ id }) => id === draftId);
+    const next = position < 0 ? undefined : visibleDrafts.slice(position + 1).find(({ id }) => !ids.includes(id));
+    setDrafts((previous) => previous?.filter(({ id }) => !ids.includes(id)) ?? null);
+    setSelected((previous) => previous.filter((id) => !ids.includes(id)));
+    setPreview(null);
+    if (draftId && ids.includes(draftId)) onReview(next?.id ?? null);
+    onConfirm();
+    setRefresh((current) => current + 1);
+  }
+
+  async function discard(ids: string[]) {
+    if (!ids.length || confirming || !window.confirm(
+      `不收藏這 ${ids.length} 張？整理結果會刪除，無法復原。原始截圖會保留，但再次匯入同一張不會重新整理。`,
+    )) return;
+    setConfirming(true);
+    setNotice("");
+    setError("");
+    try {
+      const { data, error } = await client.from("cards").delete().in("id", ids).eq("state", "draft")
+        .is("merged_into_id", null).eq("merged_archive", false).select("id");
+      if (error) throw error;
+      if (data.length) setNotice(`已略過 ${data.length} 張，不會加入收藏庫。`);
+      if (data.length < ids.length) setError(`有 ${ids.length - data.length} 張未略過。請重新整理，合併中的草稿要先拆分。`);
+      moveOn(data.map(({ id }) => id));
+    } catch {
+      setError("無法略過所選項目，請重新整理後再試。");
+    } finally {
+      setConfirming(false);
+    }
+  }
+
   async function changeCategory(ids: string[], category: string) {
     if (!ids.length || !category || confirming) return;
     setConfirming(true);
@@ -239,18 +272,11 @@ export function ReviewPanel({
           <DraftEditor
             client={client}
             id={draftId}
+            onDiscard={() => void discard([draftId])}
             onSaved={(confirmed) => {
-              setRefresh((current) => current + 1);
               setNotice(confirmed ? "已確認並收藏草稿。" : "已儲存草稿。");
-              if (confirmed) {
-                const position = visibleDrafts.findIndex(({ id }) => id === draftId);
-                const next = position < 0 ? undefined : visibleDrafts[position + 1];
-                setDrafts((previous) => previous?.filter(({ id }) => id !== draftId) ?? null);
-                setSelected((ids) => ids.filter((id) => id !== draftId));
-                setPreview(null);
-                onReview(next?.id ?? null);
-                onConfirm();
-              }
+              if (confirmed) moveOn([draftId]);
+              else setRefresh((current) => current + 1);
             }}
           />
         </CardDetails>
@@ -286,6 +312,7 @@ export function ReviewPanel({
           <button className="button-primary" disabled={confirming || sourcesLoading} onClick={() => openPreview(selectedDrafts)}>
             預覽確認（{selectedDrafts.length}）
           </button>
+          <button className="button-secondary" disabled={confirming} onClick={() => void discard(selectedDrafts.map(({ id }) => id))}>不收藏所選</button>
           <button className="button-secondary" onClick={() => setSelected([])}>取消選取</button>
         </div>
       )}
@@ -335,6 +362,7 @@ export function ReviewPanel({
                   </select>
                 </label>
                 <button className="button-secondary" disabled={confirming || sourcesLoading} onClick={() => openPreview([draft])}>{needsAcknowledgement(draft) ? "核對後確認" : "快速確認"}</button>
+                <button className="button-secondary" disabled={confirming} aria-label={`不收藏 ${draft.title}`} onClick={() => void discard([draft.id])}>不收藏</button>
               </div>
             </li>
           ); })}
@@ -396,11 +424,12 @@ export function CardDetails({ label, closeLabel, onClose, children }: {
 }
 
 export function DraftEditor({
-  client, id, onSaved, state = "draft",
+  client, id, onSaved, onDiscard, state = "draft",
 }: {
   client: BrowserSupabase;
   id: string;
   onSaved: (confirmed: boolean) => void;
+  onDiscard?: () => void;
   state?: CardState;
 }) {
   const [review, setReview] = useState<ReviewData | null>(null);
@@ -550,6 +579,7 @@ export function DraftEditor({
         <div className="flex flex-wrap gap-2">
           <button type="submit" value="save" className="button-secondary" disabled={saving}>{state === "draft" ? "儲存草稿" : "儲存卡片"}</button>
           {state === "draft" && <button type="submit" value="confirm" className="button-primary" disabled={saving}>確認並收藏</button>}
+          {onDiscard && <button type="button" className="button-secondary" disabled={saving} onClick={onDiscard}>不收藏</button>}
         </div>
       </form>
     </div>

@@ -27,13 +27,14 @@ test("corrects a misfiled draft in view, moves to the next one and finds it agai
     created_at: new Date(Date.UTC(2025, 0, 1, 0, 60 - index)).toISOString(),
   }));
   expect((await db.from("cards").insert(cards)).error).toBeNull();
+  // A discarded draft must leave its original image behind.
   const image = await sharp({ create: { width: 390, height: 844, channels: 3, background: "#a44" } }).png().toBuffer();
   const imageId = randomUUID();
   expect((await db.storage.from("screenshots").upload(`${user_id}/${imageId}`, image, { contentType: "image/png" })).error).toBeNull();
   expect((await db.from("images").insert({
     id: imageId, user_id, sha256: createHash("sha256").update(image).digest("hex"), mime_type: "image/png", byte_size: image.length,
   })).error).toBeNull();
-  expect((await db.from("card_images").insert({ card_id: cards[20].id, image_id: imageId, user_id })).error).toBeNull();
+  expect((await db.from("card_images").insert([20, 22].map((index) => ({ card_id: cards[index].id, image_id: imageId, user_id })))).error).toBeNull();
 
   await page.goto("/");
   await page.getByLabel("電子郵件").fill(email);
@@ -62,9 +63,33 @@ test("corrects a misfiled draft in view, moves to the next one and finds it agai
 
   await expect(editor.getByLabel("卡片標題")).toHaveValue("草稿 21");
   await expect(editor.getByLabel("卡片標題")).toBeInViewport();
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await editor.getByRole("button", { name: "不收藏" }).click();
+  await expect(editor.getByLabel("卡片標題")).toHaveValue("草稿 21");
+  await review.getByRole("button", { name: /^草稿 22/ }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await editor.getByRole("button", { name: "不收藏" }).click();
+  await expect(editor.getByLabel("卡片標題")).toHaveValue("草稿 23");
+  await review.getByRole("checkbox", { name: "選取草稿 草稿 25", exact: true }).check();
+  await review.getByRole("checkbox", { name: "選取草稿 草稿 26", exact: true }).check();
+  page.once("dialog", (dialog) => dialog.accept());
+  await review.getByRole("button", { name: "不收藏所選" }).click();
+  await expect(review.getByRole("status")).toHaveText("已略過 2 張，不會加入收藏庫。");
+  await expect(editor.getByLabel("卡片標題")).toHaveValue("草稿 23");
+  const kept = await db.from("cards").select("title").eq("user_id", user_id);
+  expect(kept.data).toHaveLength(27);
+  expect(kept.data!.map(({ title }) => title)).not.toEqual(expect.arrayContaining(["草稿 22"]));
+  await review.getByRole("button", { name: /^草稿 24/ }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await review.getByRole("button", { name: "不收藏 草稿 24" }).click();
+  await expect(editor.getByLabel("卡片標題")).toHaveValue("草稿 27");
+  await review.getByRole("button", { name: /^草稿 21/ }).click();
+  await expect(editor.getByLabel("卡片標題")).toHaveValue("草稿 21");
   await editor.getByRole("button", { name: "稍後處理" }).click();
   await expect(editor).toHaveCount(0);
   await expect(review.getByRole("button", { name: /^草稿 21/ })).toBeInViewport();
+  expect((await db.from("images").select("id").eq("id", imageId)).data).toHaveLength(1);
+  expect((await db.storage.from("screenshots").download(`${user_id}/${imageId}`)).error).toBeNull();
   const saved = await db.from("cards").select("state,extracted_fields").eq("id", cards[20].id).single();
   expect(saved.data).toEqual({ state: "confirmed", extracted_fields: {
     notes: "貼文 20", venue: "小日子咖啡", address: "臺北市大安區示範路1號", dish: null, price: null, url: null,

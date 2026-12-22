@@ -145,7 +145,7 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   await review.getByLabel("待處理項目的新類別").selectOption({ label: "旅遊" });
   await review.getByRole("button", { name: "批次改類別" }).click();
   await expect(review.getByRole("status")).toHaveText("已重新分類 1 張草稿。");
-  await review.getByRole("button", { name: /測試咖啡店/ }).click();
+  await review.getByRole("button", { name: /^測試咖啡店/ }).click();
   await expect(review.getByLabel("主類別").locator("option:checked")).toHaveText("旅遊");
   await review.getByLabel("主類別").selectOption({ label: "美食" });
   await expect(review.getByRole("img", { name: "來源截圖 1" })).toBeVisible();
