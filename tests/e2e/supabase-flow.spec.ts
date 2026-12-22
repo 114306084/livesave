@@ -134,6 +134,7 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   const outcome = importPanel.getByRole("group", { name: "整理結果" });
   await expect(outcome.getByRole("status")).toHaveText("0 張整理好，1 張要你看，1 張沒有成功");
   await expect(outcome.getByText("略過 3 張重複截圖")).toBeVisible();
+  await expect(importPanel.getByLabel("之前的匯入").locator("option:checked")).not.toContainText("尚待上傳");
   await importPanel.getByText("每張的詳細資料").click();
   const counts = await importPanel.getByLabel("篩選單張狀態").locator("option:not([value=all])").allTextContents();
   expect(counts.map((text) => Number(text.match(/（(\d+)）/)![1])).reduce((sum, count) => sum + count, 0)).toBe(5);

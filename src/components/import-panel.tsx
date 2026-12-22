@@ -493,7 +493,7 @@ export function ImportPanel({
           onChange={(event) => chooseBatch(event.target.value)}>
           <option value="" disabled>選擇一次匯入</option>
           {recent.map(({ id, created_at, expected_count, sealed_at }) => <option key={id} value={id}>
-            {new Intl.DateTimeFormat("zh-TW", { dateStyle: "short", timeStyle: "short" }).format(new Date(created_at))} · {expected_count} 張{!sealed_at && " · 尚待上傳"}
+            {new Intl.DateTimeFormat("zh-TW", { dateStyle: "short", timeStyle: "short" }).format(new Date(created_at))} · {expected_count} 張{!(id === batchId && progress ? progress.state !== "uploading" : sealed_at) && " · 尚待上傳"}
           </option>)}
         </select>
       </label>}
