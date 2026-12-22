@@ -3,7 +3,8 @@ import { cardHighlights } from "@/contracts/organization";
 import type { PresetCategory } from "@/contracts/analysis";
 import { useEffect, useState, type FormEvent } from "react";
 import { SmartActions } from "./smart-actions";
-import { DraftEditor, fieldLabels } from "./review-panel";
+import { CardDetails, DraftEditor, fieldLabels, returnToCard } from "./review-panel";
+import { searchPatterns } from "@/contracts/search";
 import type { BrowserSupabase } from "./workspace";
 
 type Group = { id: string; name: string; preset_key?: string | null };
@@ -70,8 +71,7 @@ export function LibraryPanel({ client, userId, revision, initialCardId = null, g
         let query = client.from("cards").select(selection).eq("state", "confirmed").is("merged_into_id", null).eq("merged_archive", false);
         if (category) query = query.eq("category_id", category);
         if (collection) query = query.eq("card_collections.collection_id", collection);
-        const search = keyword.normalize("NFKC").replace(/\s+/gu, "");
-        if (search) query = query.ilike("search_normalized", `%${search.replace(/[\\%_]/g, "\\$&")}%`);
+        for (const pattern of searchPatterns(keyword)) query = query.ilike("search_normalized", pattern);
         const start = page * pageSize;
         const result = await query.order("created_at", { ascending: false }).order("id")
           .range(start, start + pageSize).abortSignal(abort.signal).overrideTypes<CardListItem[], { merge: false }>();
@@ -199,6 +199,42 @@ export function LibraryPanel({ client, userId, revision, initialCardId = null, g
             onClick={() => { setCategory(category === id ? "" : id); setPage(0); }}><span aria-hidden="true" className="mr-1">{categoryTheme(preset_key).icon}</span>{name}</button>
         ))}
       </div>
+      {cardId && (
+        <CardDetails key={cardId} label="收藏內容" closeLabel="關閉" onClose={() => {
+          setCardId(null);
+          returnToCard(`card-${cardId}`);
+        }}>
+          {openedCard && <div id="smart-action-details" tabIndex={-1} className="mt-4">
+            <SmartActions card={actionCard(openedCard)} />
+          </div>}
+          <DraftEditor client={client} id={cardId} state="confirmed" onSaved={() => {
+            setSaved("已儲存卡片。");
+            setRefresh((current) => current + 1);
+          }} />
+          <fieldset className="mt-4 flex flex-wrap gap-4" disabled={busy}>
+            <legend className="font-medium">卡片集合</legend>
+            {collections.map(({ id, name }) => <label className="flex items-center gap-2" key={id}>
+              <input type="checkbox" checked={memberships.includes(id)} onChange={(event) => {
+                const checked = event.target.checked;
+                const previous = memberships;
+                setMemberships(checked ? [...memberships, id] : memberships.filter((value) => value !== id));
+                void mutate("已更新集合。", () => checked
+                  ? client.from("card_collections").insert({ user_id: userId, card_id: cardId, collection_id: id })
+                  : client.from("card_collections").delete().eq("card_id", cardId).eq("collection_id", id))
+                  .then((changed) => { if (!changed) setMemberships(previous); });
+              }} />{name}
+            </label>)}
+          </fieldset>
+          <button className="button-secondary mt-4" disabled={busy} onClick={async () => {
+            if (!window.confirm("確定刪除此卡片？原始截圖會保留。")) return;
+            if (await mutate("已刪除卡片。", async () => {
+              const result = await client.from("cards").delete().eq("id", cardId).eq("state", "confirmed")
+                .is("merged_into_id", null).eq("merged_archive", false).select("id").maybeSingle();
+              return { error: result.error ?? (result.data?.id === cardId ? null : new Error("No card deleted")) };
+            }, "未刪除卡片。請重新整理，或先拆分仍在合併中的卡片。")) setCardId(null);
+          }}>刪除卡片</button>
+        </CardDetails>
+      )}
       <div className="mt-3 min-h-9">
         {loading ? <p role="status">正在讀取收藏…</p> : cards.length === 0 ? <p>沒有符合的收藏。</p> : (
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -207,7 +243,7 @@ export function LibraryPanel({ client, userId, revision, initialCardId = null, g
               const image = thumbnails[card.card_images[0]?.image_id];
               const keys = cardHighlights[group?.preset_key as PresetCategory] ?? [];
               return (
-              <li key={card.id} className="library-card flex min-w-0 flex-col">
+              <li key={card.id} id={`card-${card.id}`} className="library-card flex min-w-0 flex-col">
                 <input
                   className="absolute top-3 right-3 z-10 size-5 rounded bg-white shadow" type="checkbox" aria-label={`選取收藏 ${card.title}`} checked={selected.includes(card.id)}
                   onChange={(event) => setSelected((ids) => event.target.checked ? [...ids, card.id] : ids.filter((id) => id !== card.id))}
@@ -259,39 +295,6 @@ export function LibraryPanel({ client, userId, revision, initialCardId = null, g
           </label>
           <button type="submit" className="button-primary" disabled={busy}>批次改類別</button>
         </form>
-      )}
-      {cardId && (
-        <>
-          {openedCard && <div id="smart-action-details" tabIndex={-1} className="mt-4">
-            <SmartActions key={cardId} card={actionCard(openedCard)} />
-          </div>}
-          <DraftEditor key={cardId} client={client} id={cardId} state="confirmed" onSaved={() => {
-            setSaved("已儲存卡片。");
-            setRefresh((current) => current + 1);
-          }} />
-          <fieldset className="mt-4 flex flex-wrap gap-4" disabled={busy}>
-            <legend className="font-medium">卡片集合</legend>
-            {collections.map(({ id, name }) => <label className="flex items-center gap-2" key={id}>
-              <input type="checkbox" checked={memberships.includes(id)} onChange={(event) => {
-                const checked = event.target.checked;
-                const previous = memberships;
-                setMemberships(checked ? [...memberships, id] : memberships.filter((value) => value !== id));
-                void mutate("已更新集合。", () => checked
-                  ? client.from("card_collections").insert({ user_id: userId, card_id: cardId, collection_id: id })
-                  : client.from("card_collections").delete().eq("card_id", cardId).eq("collection_id", id))
-                  .then((changed) => { if (!changed) setMemberships(previous); });
-              }} />{name}
-            </label>)}
-          </fieldset>
-          <button className="button-secondary mt-4" disabled={busy} onClick={async () => {
-            if (!window.confirm("確定刪除此卡片？原始截圖會保留。")) return;
-            if (await mutate("已刪除卡片。", async () => {
-              const result = await client.from("cards").delete().eq("id", cardId).eq("state", "confirmed")
-                .is("merged_into_id", null).eq("merged_archive", false).select("id").maybeSingle();
-              return { error: result.error ?? (result.data?.id === cardId ? null : new Error("No card deleted")) };
-            }, "未刪除卡片。請重新整理，或先拆分仍在合併中的卡片。")) setCardId(null);
-          }}>刪除卡片</button>
-        </>
       )}
       </>}
       {groupsOnly && <div className="mt-5 grid gap-4 border-t border-stone-200 pt-4 md:grid-cols-2">

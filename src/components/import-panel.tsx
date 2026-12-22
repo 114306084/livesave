@@ -59,6 +59,12 @@ function getFileInfo(file: File): SignUploadRequest | null {
   return mimeType && file.size > 0 && file.size <= maxImageBytes ? { mimeType, byteSize: file.size } : null;
 }
 
+function rejectionReason(file: File) {
+  if (file.size === 0) return "檔案是空的";
+  if (file.size > maxImageBytes) return "超過 10 MiB";
+  return "只支援 PNG、JPEG 或 WebP";
+}
+
 function readLastBatch(key: string) {
   try {
     return localStorage.getItem(key) ?? sessionStorage.getItem(key);
@@ -98,6 +104,7 @@ export function ImportPanel({
   const [savedThumbnails, setSavedThumbnails] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<keyof typeof batchStates | "all">("all");
   const [fileError, setFileError] = useState("");
+  const [skipped, setSkipped] = useState<{ name: string; reason: string }[]>([]);
   const [requestError, setRequestError] = useState("");
   const [pollError, setPollError] = useState("");
   const [itemErrors, setItemErrors] = useState<Record<number, string>>({});
@@ -145,6 +152,7 @@ export function ImportPanel({
     setProgress(null);
     setFilter("all");
     setFiles([]);
+    setSkipped([]);
     setFilenames([]);
     setItemErrors({});
     setBatchId(id);
@@ -216,18 +224,16 @@ export function ImportPanel({
     const selected = Array.from(event.currentTarget.files ?? []);
     setFiles([]);
     setFileError("");
-    if (selected.length > maxBatchSize) {
+    setSkipped([]);
+    const accepted = selected.filter(getFileInfo);
+    if (accepted.length > maxBatchSize) {
       event.currentTarget.value = "";
       setFileError(`每批最多可選 ${maxBatchSize} 張截圖。`);
       return;
     }
-    const invalid = selected.find((file) => !getFileInfo(file));
-    if (invalid) {
-      event.currentTarget.value = "";
-      setFileError(`不接受「${invalid.name}」。請選擇 10 MiB 以下的 PNG、JPEG 或 WebP 圖片。`);
-      return;
-    }
-    setFiles(selected);
+    setSkipped(selected.filter((file) => !getFileInfo(file)).map((file) => ({ name: file.name, reason: rejectionReason(file) })));
+    if (!accepted.length) event.currentTarget.value = "";
+    setFiles(accepted);
   }
 
   function showItem(item: ImportItemProgress) {
@@ -410,6 +416,12 @@ export function ImportPanel({
         </select>
       </label>}
       {fileError && <p role="alert" className="mt-3 text-sm text-red-800">{fileError}</p>}
+      {skipped.length > 0 && <div role="alert" className="mt-3 text-sm text-red-800">
+        <p className="font-medium">有 {skipped.length} 張無法匯入{files.length > 0 && "，其餘可以繼續"}：</p>
+        <ul className="mt-1 max-h-40 list-disc overflow-auto pl-5">
+          {skipped.map(({ name, reason }, index) => <li key={index} className="break-all">{name}（{reason}）</li>)}
+        </ul>
+      </div>}
       {busy && <p role="status" className="mt-3 text-sm text-stone-600">正在處理上傳…</p>}
       {(requestError || pollError) && (
         <div className="mt-3 flex flex-wrap items-center gap-2">

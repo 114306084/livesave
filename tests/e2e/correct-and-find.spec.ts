@@ -1,0 +1,99 @@
+import { createHash, randomUUID } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+import { expect, test } from "@playwright/test";
+import sharp from "sharp";
+import { categoryFields, type PresetCategory } from "../../src/contracts/analysis";
+import { categoryNames } from "../../src/contracts/organization";
+
+test.use({ viewport: { width: 390, height: 844 } });
+test.skip(process.env.LIVESAVE_VERIFY_LOCAL_SUPABASE !== "1", "Requires disposable local Supabase");
+
+// Controlled drafts. This checks the correction workflow, not the accuracy of any model output.
+test("corrects a misfiled draft in view, moves to the next one and finds it again", async ({ page }) => {
+  const url = new URL(process.env.LIVESAVE_TEST_SUPABASE_URL ?? "");
+  if (url.hostname !== "127.0.0.1" || url.protocol !== "http:") throw Error("Requires loopback Supabase");
+  const db = createClient(url.origin, process.env.LIVESAVE_TEST_SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
+  const email = `correct-${randomUUID()}@example.com`;
+  const password = randomUUID();
+  const account = await db.auth.admin.createUser({ email, password, email_confirm: true });
+  expect(account.error).toBeNull();
+  const user_id = account.data.user!.id;
+  const categories = await db.from("categories").select("id,preset_key").eq("user_id", user_id);
+  expect(categories.error).toBeNull();
+  const other = categories.data!.find(({ preset_key }) => preset_key === "other")!.id;
+  const cards = Array.from({ length: 30 }, (_, index) => ({
+    id: randomUUID(), user_id, category_id: other, state: "draft", title: `草稿 ${index}`,
+    extracted_fields: { notes: `貼文 ${index}` }, review_reasons: ["source_unverified"],
+    created_at: new Date(Date.UTC(2025, 0, 1, 0, 60 - index)).toISOString(),
+  }));
+  expect((await db.from("cards").insert(cards)).error).toBeNull();
+  const image = await sharp({ create: { width: 390, height: 844, channels: 3, background: "#a44" } }).png().toBuffer();
+  const imageId = randomUUID();
+  expect((await db.storage.from("screenshots").upload(`${user_id}/${imageId}`, image, { contentType: "image/png" })).error).toBeNull();
+  expect((await db.from("images").insert({
+    id: imageId, user_id, sha256: createHash("sha256").update(image).digest("hex"), mime_type: "image/png", byte_size: image.length,
+  })).error).toBeNull();
+  expect((await db.from("card_images").insert({ card_id: cards[20].id, image_id: imageId, user_id })).error).toBeNull();
+
+  await page.goto("/");
+  await page.getByLabel("電子郵件").fill(email);
+  await page.getByLabel("密碼").fill(password);
+  await page.getByRole("button", { name: "登入", exact: true }).click();
+  await page.getByRole("button", { name: "待處理", exact: true }).click();
+  const review = page.getByRole("region", { name: "待審草稿" });
+  await review.getByRole("button", { name: /^草稿 20/ }).click();
+  const editor = page.getByRole("region", { name: "核對草稿" });
+  await expect(editor.getByRole("img", { name: "來源截圖 1" })).toBeInViewport();
+  await expect(editor.getByLabel("卡片標題")).toBeInViewport();
+
+  const fieldNames = () => editor.locator('[name^="field:"]').evaluateAll((inputs) =>
+    inputs.map((input) => input.getAttribute("name")!.slice("field:".length)));
+  for (const key of Object.keys(categoryFields) as PresetCategory[]) {
+    await editor.getByLabel("主類別").selectOption({ label: categoryNames[key] });
+    expect(await fieldNames()).toEqual(expect.arrayContaining([...categoryFields[key]]));
+  }
+  await editor.getByLabel("主類別").selectOption({ label: "美食" });
+  await expect(editor.getByRole("group", { name: "原類別留下的內容" }).getByLabel("筆記")).toHaveValue("貼文 20");
+  await editor.getByLabel("店家").fill("小日子咖啡");
+  await editor.getByLabel("地址").fill("臺北市大安區示範路1號");
+  await editor.getByRole("button", { name: "重新載入圖片" }).click();
+  await expect(editor.getByLabel("店家")).toHaveValue("小日子咖啡");
+  await editor.getByRole("button", { name: "確認並收藏" }).click();
+
+  await expect(editor.getByLabel("卡片標題")).toHaveValue("草稿 21");
+  await expect(editor.getByLabel("卡片標題")).toBeInViewport();
+  await editor.getByRole("button", { name: "稍後處理" }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(review.getByRole("button", { name: /^草稿 21/ })).toBeInViewport();
+  const saved = await db.from("cards").select("state,extracted_fields").eq("id", cards[20].id).single();
+  expect(saved.data).toEqual({ state: "confirmed", extracted_fields: {
+    notes: "貼文 20", venue: "小日子咖啡", address: "臺北市大安區示範路1號", dish: null, price: null, url: null,
+  } });
+
+  await page.getByRole("button", { name: "收藏庫", exact: true }).click();
+  const library = page.getByRole("region", { name: "收藏庫" });
+  const match = library.getByRole("button", { name: /草稿 20/ });
+  await library.getByLabel("搜尋收藏").fill("price");
+  await expect(library.getByText("沒有符合的收藏。")).toBeVisible();
+  for (const keyword of ["台北 咖啡", "咖啡 臺北"]) {
+    await library.getByLabel("搜尋收藏").fill(keyword);
+    await expect(match).toBeVisible();
+  }
+  await match.click();
+  await expect(library.getByRole("region", { name: "收藏內容" }).getByLabel("卡片標題")).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  await page.getByRole("button", { name: "批次匯入" }).click();
+  const imports = page.getByRole("region", { name: "匯入截圖" });
+  const files = await Promise.all(Array.from({ length: 9 }, async (_, index) => ({
+    name: `ok-${index}.png`, mimeType: "image/png",
+    buffer: await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: index, g: 9, b: 200 } } }).png().toBuffer(),
+  })));
+  files.splice(4, 0, { name: "IMG_2.HEIC", mimeType: "image/heic", buffer: Buffer.from("x") });
+  await imports.getByLabel("選擇截圖").setInputFiles(files);
+  await expect(imports.getByRole("alert")).toContainText("IMG_2.HEIC（只支援 PNG、JPEG 或 WebP）");
+  await imports.getByRole("button", { name: "匯入 9 張" }).click();
+  await expect(imports.getByText("0 / 9 張")).toBeVisible();
+  await expect.poll(async () => (await db.from("analysis_jobs").select("id").eq("user_id", user_id).eq("state", "queued")).data?.length).toBe(9);
+  expect((await db.from("analysis_jobs").delete().eq("user_id", user_id)).error).toBeNull();
+});

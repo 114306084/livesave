@@ -1,8 +1,8 @@
-import { cardHighlights, reviewReasonLabels, type ReviewReason } from "@/contracts/organization";
+import { cardHighlights, editableFields, reviewReasonLabels, type ReviewReason } from "@/contracts/organization";
 import type { PresetCategory } from "@/contracts/analysis";
 import Image from "next/image";
 import { ScreenshotThumbnail } from "./screenshot-thumbnail";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { BrowserSupabase } from "./workspace";
 
 export const fieldLabels: Record<string, string> = {
@@ -29,7 +29,7 @@ async function loadReview(client: BrowserSupabase, id: string, state: CardState,
   const [cardResult, categoryResult, linkResult] = await Promise.all([
     client.from("cards").select("id, title, summary, category_id, extracted_fields, origin_job_id")
       .eq("id", id).eq("state", state).is("merged_into_id", null).eq("merged_archive", false).abortSignal(signal).maybeSingle().overrideTypes<Draft, { merge: false }>(),
-    client.from("categories").select("id, name").order("name").abortSignal(signal).overrideTypes<Category[], { merge: false }>(),
+    client.from("categories").select("id, name, preset_key").order("name").abortSignal(signal).overrideTypes<Category[], { merge: false }>(),
     client.from("card_images").select("image_id").eq("card_id", id).abortSignal(signal).overrideTypes<{ image_id: string }[], { merge: false }>(),
   ]);
   if (cardResult.error || categoryResult.error || linkResult.error) throw new Error("無法載入草稿。");
@@ -231,6 +231,30 @@ export function ReviewPanel({
       </div>
       {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
       {notice && <p role="status" className="mt-3 text-sm paper-feedback">{notice}</p>}
+      {draftId && (
+        <CardDetails key={draftId} label="核對草稿" closeLabel="稍後處理" onClose={() => {
+          onReview(null);
+          returnToCard(`draft-${draftId}`);
+        }}>
+          <DraftEditor
+            client={client}
+            id={draftId}
+            onSaved={(confirmed) => {
+              setRefresh((current) => current + 1);
+              setNotice(confirmed ? "已確認並收藏草稿。" : "已儲存草稿。");
+              if (confirmed) {
+                const position = visibleDrafts.findIndex(({ id }) => id === draftId);
+                const next = position < 0 ? undefined : visibleDrafts[position + 1];
+                setDrafts((previous) => previous?.filter(({ id }) => id !== draftId) ?? null);
+                setSelected((ids) => ids.filter((id) => id !== draftId));
+                setPreview(null);
+                onReview(next?.id ?? null);
+                onConfirm();
+              }
+            }}
+          />
+        </CardDetails>
+      )}
       {!drafts && !error && <p role="status" className="mt-3 text-sm text-stone-600">正在讀取草稿…</p>}
       {drafts?.length === 0 && <p className="mt-3 text-sm text-stone-600">{filter ? "此類別沒有待審草稿。" : "目前沒有待審草稿。"}</p>}
       {drafts && (
@@ -272,7 +296,7 @@ export function ReviewPanel({
             const group = categories.find(({ id }) => id === draft.category_id);
             const fields = reviewFields(draft, group);
             return (
-            <li key={draft.id} className="library-card grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-2 p-3">
+            <li key={draft.id} id={`draft-${draft.id}`} className="library-card grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-2 p-3">
               <label className="grid size-11 cursor-pointer place-items-center self-start rounded-lg hover:bg-orange-50">
               <input
                 className="size-5" type="checkbox" aria-label={`選取草稿 ${draft.title}`}
@@ -344,19 +368,29 @@ export function ReviewPanel({
           <button className="button-secondary" disabled={confirming} onClick={() => setPreview(null)}>返回檢查</button>
         </div>
       </section>}
-      {draftId && <button type="button" className="button-secondary mt-3" onClick={() => onReview(null)}>稍後處理</button>}
-      {draftId && (
-        <DraftEditor
-          key={draftId}
-          client={client}
-          id={draftId}
-          onSaved={(confirmed) => {
-            setRefresh((current) => current + 1);
-            setNotice(confirmed ? "已確認並收藏草稿。" : "已儲存草稿。");
-            if (confirmed) { onReview(null); onConfirm(); }
-          }}
-        />
-      )}
+    </section>
+  );
+}
+
+const detailsId = "card-details";
+
+export function returnToCard(elementId: string) {
+  requestAnimationFrame(() => document.getElementById(elementId)?.scrollIntoView({ block: "center" }));
+}
+
+/** Holds the opened card above its list, so it stays mounted while the list reloads. */
+export function CardDetails({ label, closeLabel, onClose, children }: {
+  label: string; closeLabel: string; onClose: () => void; children: ReactNode;
+}) {
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => { section.current?.focus({ preventScroll: true }); }, []);
+  return (
+    <section ref={section} id={detailsId} tabIndex={-1} aria-label={label} className="mt-3 scroll-mt-2 rounded-xl border border-stone-200 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-semibold">{label}</h3>
+        <button type="button" className="button-secondary" onClick={onClose}>{closeLabel}</button>
+      </div>
+      {children}
     </section>
   );
 }
@@ -370,10 +404,14 @@ export function DraftEditor({
   state?: CardState;
 }) {
   const [review, setReview] = useState<ReviewData | null>(null);
+  const [category, setCategory] = useState("");
+  const [values, setValues] = useState<Record<string, unknown>>({});
   const [failure, setFailure] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const loaded = review !== null;
+  const initialized = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -381,6 +419,12 @@ export function DraftEditor({
       try {
         const data = await loadReview(client, id, state, controller.signal);
         if (controller.signal.aborted) return;
+        // Reloading the images must keep edits in progress.
+        if (!initialized.current) {
+          initialized.current = true;
+          setCategory(data.draft.category_id);
+          setValues(data.draft.extracted_fields);
+        }
         setReview((current) => current ? { ...current, previews: data.previews } : data);
         setFailure("");
       } catch (error) {
@@ -393,6 +437,25 @@ export function DraftEditor({
     return () => controller.abort();
   }, [client, id, refresh, state]);
 
+  // The editor is short until its card arrives, so bring it into view again once it has its full height.
+  useEffect(() => {
+    document.getElementById(detailsId)?.scrollIntoView({ block: "start" });
+  }, [loaded]);
+
+  const preset = review?.categories.find((item) => item.id === category)?.preset_key as PresetCategory | null | undefined;
+  const shown = editableFields(preset, review?.draft.extracted_fields ?? {}, values);
+
+  function fieldInput(key: string) {
+    const value = values[key];
+    return (
+      <label className="grid gap-1 text-sm font-medium" key={key}>
+        {fieldLabels[key] ?? key}
+        <textarea className="input" name={`field:${key}`} rows={1} value={typeof value === "string" ? value : ""}
+          onChange={(event) => setValues((previous) => ({ ...previous, [key]: event.target.value }))} />
+      </label>
+    );
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!review) return;
@@ -404,16 +467,16 @@ export function DraftEditor({
       return;
     }
 
-    const fields = { ...review.draft.extracted_fields };
-    for (const key of Object.keys(fields)) {
-      const value = form.get(`field:${key}`);
-      if (typeof value === "string") fields[key] = value.trim() ? value : null;
+    const fields = { ...review.draft.extracted_fields, ...values };
+    for (const key of shown.fields) fields[key] ??= null;
+    for (const [key, value] of Object.entries(fields)) {
+      if (typeof value === "string" && !value.trim()) fields[key] = null;
     }
     setSaving(true);
     setFailure("");
     try {
       const { data, error } = await client.from("cards").update({
-        title, summary: String(form.get("summary")), category_id: String(form.get("category")),
+        title, summary: String(form.get("summary")), category_id: category,
         extracted_fields: fields, ...(confirmed ? { state: "confirmed" } : {}),
       }).eq("id", id).eq("state", state).select("id").maybeSingle();
       if (error || !data) throw error ?? new Error("No matching draft");
@@ -442,17 +505,13 @@ export function DraftEditor({
   }
 
   return (
-    <div className="mt-5 grid gap-5 border-t border-stone-200 pt-5 md:grid-cols-2">
+    <div className="mt-3 grid gap-4 md:grid-cols-2">
       <div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold">來源圖片</h3>
           <button className="button-secondary" onClick={() => setRefresh((current) => current + 1)}>重新載入圖片</button>
         </div>
-        <div className="grid gap-3">
-          {review.original != null && <details className="text-sm">
-            <summary className="cursor-pointer">原始 AI 擷取</summary>
-            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(review.original, null, 2)}</pre>
-          </details>}
+        <div className="grid max-h-[45vh] content-start gap-3 overflow-auto rounded-lg md:max-h-[75vh]" role="group" aria-label="可捲動的來源圖片" tabIndex={0}>
           {review.previews.length === 0 && <p className="text-sm text-stone-600">沒有可顯示的原圖。</p>}
           {review.previews.map(({ id: imageId, url }, index) => url ? (
             <Image
@@ -462,6 +521,10 @@ export function DraftEditor({
             />
           ) : <p key={imageId} className="text-sm text-stone-600">無法預覽第 {index + 1} 張來源圖片。</p>)}
         </div>
+        {review.original != null && <details className="mt-2 text-sm">
+          <summary className="cursor-pointer">原始 AI 擷取</summary>
+          <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(review.original, null, 2)}</pre>
+        </details>}
       </div>
       <form className="grid content-start gap-3" onSubmit={save}>
         <label className="grid gap-1 text-sm font-medium">
@@ -470,7 +533,7 @@ export function DraftEditor({
         </label>
         <label className="grid gap-1 text-sm font-medium">
           主類別
-          <select className="input" name="category" required defaultValue={review.draft.category_id}>
+          <select className="input" name="category" required value={category} onChange={(event) => setCategory(event.target.value)}>
             {review.categories.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
           </select>
         </label>
@@ -478,14 +541,11 @@ export function DraftEditor({
           摘要
           <textarea className="input" name="summary" rows={3} defaultValue={review.draft.summary} />
         </label>
-        {Object.entries(review.draft.extracted_fields).map(([key, value]) => (
-          (typeof value === "string" || value === null) && (
-            <label className="grid gap-1 text-sm font-medium" key={key}>
-              {fieldLabels[key] ?? key}
-              <textarea className="input" name={`field:${key}`} rows={1} defaultValue={value ?? ""} />
-            </label>
-          )
-        ))}
+        {shown.fields.map(fieldInput)}
+        {shown.leftover.length > 0 && <fieldset className="grid gap-3 rounded-lg border border-stone-200 p-3">
+          <legend className="px-1 text-sm">原類別留下的內容</legend>
+          {shown.leftover.map(fieldInput)}
+        </fieldset>}
         {failure && <p role="alert" className="text-sm text-red-800">{failure}</p>}
         <div className="flex flex-wrap gap-2">
           <button type="submit" value="save" className="button-secondary" disabled={saving}>{state === "draft" ? "儲存草稿" : "儲存卡片"}</button>

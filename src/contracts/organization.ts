@@ -1,4 +1,4 @@
-import type { AnalysisOutput, PresetCategory } from "./analysis";
+import { categoryFields, optionalActionFields, type AnalysisOutput, type PresetCategory } from "./analysis";
 
 export const reviewReasons = ["category_unclear", "identity_missing", "important_field_unclear", "conflicting_dates", "source_unverified"] as const;
 export type ReviewReason = (typeof reviewReasons)[number];
@@ -128,4 +128,23 @@ export const cardHighlights: Record<PresetCategory, readonly string[]> = {
 // The current provider supplies no independently verified evidence of what is in the image.
 export function preorganizationReasons(output: AnalysisOutput) {
   return [...organizationReasons(output), "source_unverified" as const];
+}
+
+type FieldValues = Record<string, unknown>;
+
+function hasText(value: unknown) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+/** Splits the editable fields into those of the chosen category and content left from another one. */
+export function editableFields(category: PresetCategory | null | undefined, saved: FieldValues, current: FieldValues = saved) {
+  const known = [...new Set([...Object.keys(saved), ...Object.keys(current)])]
+    .filter((key) => [saved[key], current[key]].every((value) => value == null || typeof value === "string"));
+  if (!category) return { fields: known, leftover: [] };
+  const optional: readonly string[] = (optionalActionFields as Partial<Record<PresetCategory, readonly string[]>>)[category] ?? [];
+  const fields: string[] = [...categoryFields[category], ...optional.filter((key) => known.includes(key))];
+  return {
+    fields,
+    leftover: known.filter((key) => !fields.includes(key) && (hasText(saved[key]) || hasText(current[key]))),
+  };
 }

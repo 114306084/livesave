@@ -7,6 +7,7 @@ on:
       - 'tests/supabase-local.test.ts'
       - 'tests/e2e/supabase-flow.spec.ts'
       - 'tests/e2e/batch-review.spec.ts'
+      - 'tests/e2e/correct-and-find.spec.ts'
       - 'tests/fixtures/release-lifestyle.*'
       - 'tests/e2e/related-supabase.spec.ts'
       - 'tests/e2e/smart-actions.spec.ts'
@@ -20,6 +21,7 @@ on:
       - 'tests/supabase-local.test.ts'
       - 'tests/e2e/supabase-flow.spec.ts'
       - 'tests/e2e/batch-review.spec.ts'
+      - 'tests/e2e/correct-and-find.spec.ts'
       - 'tests/fixtures/release-lifestyle.*'
       - 'tests/e2e/related-supabase.spec.ts'
       - 'tests/e2e/smart-actions.spec.ts'
@@ -70,6 +72,7 @@ jobs:
               ["run", "build"],
               ["run", "test:e2e", "--", "tests/e2e/supabase-flow.spec.ts"],
               ["run", "test:e2e", "--", "tests/e2e/batch-review.spec.ts"],
+              ["run", "test:e2e", "--", "tests/e2e/correct-and-find.spec.ts"],
               ["run", "test:e2e", "--", "tests/e2e/related-supabase.spec.ts"],
               ["run", "test:e2e", "--", "tests/e2e/smart-actions.spec.ts"],
             ]) {

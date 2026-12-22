@@ -12,7 +12,7 @@ export const categoryFields = {
 
 export type PresetCategory = keyof typeof categoryFields;
 
-const optionalActionFields = {
+export const optionalActionFields = {
   lodging: ["officialUrl", "bookingUrl"],
   event: ["startDateTime", "endDateTime"],
 } as const satisfies Partial<Record<PresetCategory, readonly string[]>>;

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { categoryFields, isAnalysisOutput } from "../src/contracts/analysis";
-import { organizationReasons } from "../src/contracts/organization";
+import { editableFields, organizationReasons } from "../src/contracts/organization";
 
 it("archives identifiable extraction despite optional null values", () => {
   expect(organizationReasons({ title: "拿鐵", summary: "", extraction: {
@@ -67,4 +67,18 @@ it("requires human verification even for coherent extraction, without treating m
     if (!isAnalysisOutput(output)) throw Error("Invalid controlled output");
     expect(preorganizationReasons(output)).toEqual(["source_unverified"]);
   }
+});
+
+it("offers every field of a new category and keeps content from the old one", () => {
+  for (const category of Object.keys(categoryFields) as (keyof typeof categoryFields)[]) {
+    expect(editableFields(category, { notes: "IG 貼文" }).fields).toEqual(expect.arrayContaining([...categoryFields[category]]));
+  }
+  expect(editableFields("food", { notes: "IG 貼文" })).toEqual({
+    fields: ["venue", "dish", "address", "price", "url"], leftover: ["notes"],
+  });
+  // Clearing leftover text while typing must not remove its input. Values typed before a switch stay visible.
+  expect(editableFields("food", { notes: "IG 貼文" }, { notes: "" }).leftover).toEqual(["notes"]);
+  expect(editableFields("other", { venue: null }, { venue: "小日子" })).toEqual({ fields: ["notes"], leftover: ["venue"] });
+  expect(editableFields("lodging", { bookingUrl: null, count: 2 }).fields).toEqual([...categoryFields.lodging, "bookingUrl"]);
+  expect(editableFields(null, { venue: null, notes: "x" })).toEqual({ fields: ["venue", "notes"], leftover: [] });
 });
