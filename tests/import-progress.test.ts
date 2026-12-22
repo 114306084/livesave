@@ -13,9 +13,9 @@ it("distinguishes archival, review and provider failure, including reused origin
   expect(itemProgressLabel(item({ state: "awaiting_upload" }))).toBe("等待上傳");
   expect(itemProgressLabel(item({ state: "queued" }))).toBe("排隊中");
   expect(itemProgressLabel(item({ state: "running" }))).toBe("分析中");
-  expect(itemProgressLabel(item({ analysis: analysis({ draftId: "draft" }) }))).toBe("待確認");
+  expect(itemProgressLabel(item({ analysis: analysis({ draftId: "draft" }) }))).toBe("要你看");
   expect(itemProgressLabel(item({ analysis: analysis({ cardState: "confirmed", outcome: "review" }) }))).toBe("已收藏");
   expect(itemProgressLabel(item({ analysis: analysis({ cardState: null, outcome: "review" }) }))).toBe("未收藏");
-  expect(itemProgressLabel(item({ analysis: analysis({ state: "retry_wait", errorCode: "provider_rate_limited" }) }))).toBe("配額暫停");
+  expect(itemProgressLabel(item({ analysis: analysis({ state: "retry_wait", errorCode: "provider_rate_limited" }) }))).toBe("等待免費額度");
   expect(itemProgressLabel(item({ state: "duplicate", analysis: analysis({ state: "failed" }) }))).toBe("完全重複 · 處理失敗");
 });

@@ -108,10 +108,10 @@ test("corrects a misfiled draft in view, moves to the next one and finds it agai
     await expect(match).toBeVisible();
   }
   await match.click();
-  await expect(library.getByRole("region", { name: "收藏內容" }).getByLabel("卡片標題")).toBeInViewport();
+  await expect(library.getByRole("region", { name: "收藏內容" }).getByRole("heading", { name: "草稿 20" })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-  await page.getByRole("button", { name: "批次匯入" }).click();
+  await page.getByRole("button", { name: "匯入", exact: true }).click();
   const imports = page.getByRole("region", { name: "匯入截圖" });
   const files = await Promise.all(Array.from({ length: 9 }, async (_, index) => ({
     name: `ok-${index}.png`, mimeType: "image/png",
@@ -120,8 +120,7 @@ test("corrects a misfiled draft in view, moves to the next one and finds it agai
   files.splice(4, 0, { name: "IMG_2.HEIC", mimeType: "image/heic", buffer: Buffer.from("x") });
   await imports.getByLabel("選擇截圖").setInputFiles(files);
   await expect(imports.getByRole("alert")).toContainText("IMG_2.HEIC（只支援 PNG、JPEG 或 WebP）");
-  await imports.getByRole("button", { name: "匯入 9 張" }).click();
-  await expect(imports.getByText("0 / 9 張")).toBeVisible();
+  await expect(imports.getByText("已整理 0 / 9 張")).toBeVisible();
   await expect.poll(async () => (await db.from("analysis_jobs").select("id").eq("user_id", user_id).eq("state", "queued")).data?.length).toBe(9);
   expect((await db.from("analysis_jobs").delete().eq("user_id", user_id)).error).toBeNull();
 });

@@ -1,9 +1,10 @@
 import { categoryTheme, ScreenshotThumbnail } from "./screenshot-thumbnail";
-import { cardHighlights } from "@/contracts/organization";
+import { cardHighlights, isUnverified } from "@/contracts/organization";
 import type { PresetCategory } from "@/contracts/analysis";
 import { useEffect, useState, type FormEvent } from "react";
 import { SmartActions } from "./smart-actions";
-import { CardDetails, DraftEditor, fieldLabels, returnToCard } from "./review-panel";
+import { CardReader } from "./card-reader";
+import { CardDetails, fieldLabels, returnToCard, scrollToDetails } from "./review-panel";
 import { searchPatterns } from "@/contracts/search";
 import type { BrowserSupabase } from "./workspace";
 
@@ -168,33 +169,25 @@ export function LibraryPanel({ client, userId, revision, initialCardId = null, g
     return { id: card.id, fields: card.extracted_fields, category: category ?? null, imageIds: card.card_images.map(({ image_id }) => image_id) };
   }
 
-  const openedCard = cards.find(({ id }) => id === cardId);
-
   return (
     <section className="panel" aria-labelledby="library-heading">
-      <h2 className="text-xl font-semibold" id="library-heading">{groupsOnly ? "分類與收藏集合" : "收藏庫"}</h2>
+      <h2 className={groupsOnly ? "text-xl font-semibold" : "sr-only"} id="library-heading">{groupsOnly ? "分類與收藏集合" : "收藏庫"}</h2>
       {error && <p role="alert" className="mt-2 text-red-800">{error}</p>}
       {saved && <p role="status" className="mt-2 paper-feedback">{saved}</p>}
       {!groupsOnly && <>
-      <div className="mt-4 grid gap-3 lg:grid-cols-3">
-        <label className="grid gap-1 text-sm">搜尋收藏
-          <input className="input" type="search" value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(0); }} />
-        </label>
-        <label className="grid gap-1 text-sm">類別篩選
-          <select className="input" value={category} onChange={(event) => { setCategory(event.target.value); setPage(0); }}>
-            <option value="">全部類別</option>
-            {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-          </select>
-        </label>
-        <label className="grid gap-1 text-sm">集合篩選
-          <select className="input" value={collection} onChange={(event) => { setCollection(event.target.value); setPage(0); }}>
-            <option value="">全部集合</option>
-            {collections.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-          </select>
-        </label>
+      <div className="flex gap-2">
+        <input className="input min-h-11 flex-1" type="search" aria-label="搜尋收藏" placeholder="搜尋收藏" value={keyword}
+          onChange={(event) => { setKeyword(event.target.value); setPage(0); }} />
+        {collections.length > 0 && <select className="input min-h-11 max-w-36" aria-label="集合篩選" value={collection}
+          onChange={(event) => { setCollection(event.target.value); setPage(0); }}>
+          <option value="">全部集合</option>
+          {collections.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        </select>}
       </div>
-      <div className="mt-4 flex max-w-full gap-2 overflow-x-auto pb-2 lg:flex-wrap" role="group" aria-label="預設類別捷徑">
-        {categories.filter(({ preset_key }) => preset_key).map(({ id, name, preset_key }) => (
+      <div className="mt-2 flex max-w-full gap-2 overflow-x-auto pb-2 lg:flex-wrap" role="group" aria-label="類別篩選">
+        <button aria-pressed={!category} className="category-chip min-h-11 shrink-0 whitespace-nowrap px-3 py-2 text-sm"
+          onClick={() => { setCategory(""); setPage(0); }}>全部</button>
+        {[...categories].sort((a, b) => Number(!a.preset_key) - Number(!b.preset_key)).map(({ id, name, preset_key }) => (
           <button key={id} aria-pressed={category === id} data-tone={categoryTheme(preset_key).color} className="category-chip min-h-11 shrink-0 whitespace-nowrap px-3 py-2 text-sm"
             onClick={() => { setCategory(category === id ? "" : id); setPage(0); }}><span aria-hidden="true" className="mr-1">{categoryTheme(preset_key).icon}</span>{name}</button>
         ))}
@@ -204,14 +197,11 @@ export function LibraryPanel({ client, userId, revision, initialCardId = null, g
           setCardId(null);
           returnToCard(`card-${cardId}`);
         }}>
-          {openedCard && <div id="smart-action-details" tabIndex={-1} className="mt-4">
-            <SmartActions card={actionCard(openedCard)} />
-          </div>}
-          <DraftEditor client={client} id={cardId} state="confirmed" onSaved={() => {
-            setSaved("已儲存卡片。");
+          <CardReader client={client} id={cardId} onChanged={(message) => {
+            setSaved(message);
             setRefresh((current) => current + 1);
           }} />
-          <fieldset className="mt-4 flex flex-wrap gap-4" disabled={busy}>
+          {collections.length > 0 && <fieldset className="mt-4 flex flex-wrap gap-4" disabled={busy}>
             <legend className="font-medium">卡片集合</legend>
             {collections.map(({ id, name }) => <label className="flex items-center gap-2" key={id}>
               <input type="checkbox" checked={memberships.includes(id)} onChange={(event) => {
@@ -224,7 +214,7 @@ export function LibraryPanel({ client, userId, revision, initialCardId = null, g
                   .then((changed) => { if (!changed) setMemberships(previous); });
               }} />{name}
             </label>)}
-          </fieldset>
+          </fieldset>}
           <button className="button-secondary mt-4" disabled={busy} onClick={async () => {
             if (!window.confirm("確定刪除此卡片？原始截圖會保留。")) return;
             if (await mutate("已刪除卡片。", async () => {
@@ -237,7 +227,7 @@ export function LibraryPanel({ client, userId, revision, initialCardId = null, g
       )}
       <div className="mt-3 min-h-9">
         {loading ? <p role="status">正在讀取收藏…</p> : cards.length === 0 ? <p>沒有符合的收藏。</p> : (
-          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
             {cards.map((card) => {
               const group = categories.find(({ id }) => id === card.category_id);
               const image = thumbnails[card.card_images[0]?.image_id];
@@ -254,22 +244,22 @@ export function LibraryPanel({ client, userId, revision, initialCardId = null, g
                   setCardId(card.id === cardId ? null : card.id);
                 }}>
                   <span className="album-photo"><ScreenshotThumbnail url={image} title={card.title} category={group?.preset_key} hasSource={card.card_images.length > 0} /></span>
-                  <span className="grid min-w-0 gap-1.5 p-4">
+                  <span className="grid min-w-0 gap-1.5 p-3 sm:p-4">
                     {group && <span className="category-chip w-fit px-2.5 py-1 text-xs" data-tone={categoryTheme(group.preset_key).color}>{group.name}</span>}
-                    <span className="text-xs text-[var(--muted)]">{card.human_reviewed_at || card.archive_method === "manual" ? "已人工確認或修改" : card.archive_method === "automatic" ? "自動整理・待人工核實" : ""}</span>
+                    {isUnverified(card) && <span className="text-xs text-[var(--muted)]">未核對</span>}
                     <span className="block font-semibold">{card.title}</span>
                     {card.summary && <span className="line-clamp-2 text-sm text-stone-600">{card.summary}</span>}
                     {keys.map((key) => {
                       const value = card.extracted_fields[key];
                       return typeof value === "string" && value.trim()
-                        ? <span className="block truncate text-xs text-stone-600" key={key}>{fieldLabels[key]} · {value}</span> : null;
+                        ? <span className="hidden truncate text-xs text-stone-600 sm:block" key={key}>{fieldLabels[key]} · {value}</span> : null;
                     })}
                   </span>
                 </button>
-                <div className="px-4 pb-4 empty:hidden"><SmartActions card={actionCard(card)} primary openDetails={() => {
+                <div className="px-3 pb-3 empty:hidden sm:px-4 sm:pb-4"><SmartActions card={actionCard(card)} primary openDetails={() => {
                   setMemberships([]);
                   setCardId(card.id);
-                  requestAnimationFrame(() => document.getElementById("smart-action-details")?.focus());
+                  requestAnimationFrame(scrollToDetails);
                 }} /></div>
                 </div>
               </li>

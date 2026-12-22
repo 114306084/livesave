@@ -2,7 +2,7 @@
 
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { FailedAnalysis } from "./failed-analysis";
 import { ImportPanel } from "./import-panel";
 import { RelatedPanel } from "./related-panel";
@@ -10,6 +10,16 @@ import { LibraryPanel } from "./library-panel";
 import { ReviewPanel } from "./review-panel";
 
 export type BrowserSupabase = SupabaseClient;
+
+function Header({ children }: { children?: ReactNode }) {
+  return (
+    <header className="mb-3 flex items-center gap-3 sm:mb-5">
+      <span className="brand-mark" aria-hidden="true">♡</span>
+      <h1 className="mr-auto text-2xl font-bold tracking-tight sm:text-3xl">LiveSave</h1>
+      {children}
+    </header>
+  );
+}
 
 export default function Workspace() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -66,14 +76,14 @@ export default function Workspace() {
   }
 
   if (!url || !key) {
-    return <p className="text-stone-600">請設定 Supabase URL 與公開金鑰以啟用登入。</p>;
+    return <><Header /><p className="text-stone-600">請設定 Supabase URL 與公開金鑰以啟用登入。</p></>;
   }
 
-  if (!ready || !client) return <p role="status">正在確認登入狀態…</p>;
+  if (!ready || !client) return <><Header /><p role="status">正在確認登入狀態…</p></>;
 
   if (!user) {
     return (
-      <section className="panel mx-auto mt-8 max-w-md">
+      <><Header /><section className="panel mx-auto mt-8 max-w-md">
         <h2 className="text-xl font-semibold">登入</h2>
         <form className="mt-4 grid gap-4" onSubmit={signIn}>
           <label className="grid gap-1 text-sm font-medium">
@@ -89,17 +99,17 @@ export default function Workspace() {
           </button>
         </form>
         {authError && <p role="alert" className="mt-4 text-sm text-red-800">{authError}</p>}
-      </section>
+      </section></>
     );
   }
 
   return (
-    <div className="grid gap-6" key={user.id}>
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <span className="max-w-full break-all rounded-full border border-white bg-white/60 px-3 py-2 text-xs text-[var(--muted)]">{user.email}</span>
+    <div key={user.id}>
+      <Header>
+        <span className="hidden max-w-xs truncate text-xs text-[var(--muted)] sm:block">{user.email}</span>
         <button className="button-secondary" onClick={signOut} disabled={authPending}>登出</button>
-      </div>
-      {authError && <p role="alert" className="text-sm text-red-800">{authError}</p>}
+      </Header>
+      {authError && <p role="alert" className="mb-3 text-sm text-red-800">{authError}</p>}
       <SignedInWorkspace client={client} userId={user.id} />
     </div>
   );
@@ -112,21 +122,17 @@ function SignedInWorkspace({ client, userId }: { client: BrowserSupabase; userId
   const [view, setView] = useState<"library" | "inbox" | "imports" | "groups">("library");
   const refresh = useCallback(() => setLibraryRevision((current) => current + 1), []);
   const tabs = [
-    ["library", "收藏庫", "♡"], ["inbox", "待處理", "✦"], ["imports", "最近匯入", "↺"], ["groups", "分類與收藏集合", "◈"],
+    ["library", "收藏庫", "♡"], ["inbox", "待處理", "✦"], ["imports", "匯入", "＋"], ["groups", "分類", "◈"],
   ] as const;
 
   return (
-    <div className="grid min-w-0 gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
-      <nav aria-label="工作區" className="workspace-nav flex flex-wrap gap-1 self-start md:grid">
+    <div className="grid min-w-0 gap-3 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-5">
+      <nav aria-label="工作區" className="workspace-nav grid grid-cols-4 gap-1 self-start md:grid-cols-1">
         {tabs.map(([key, label, icon]) => (
           <button key={key} aria-current={view === key ? "page" : undefined}
             className="workspace-tab"
-            onClick={() => { setOpenedCardId(null); setView(key); }}><span className="mr-2" aria-hidden="true">{icon}</span>{label}</button>
+            onClick={() => { setOpenedCardId(null); setView(key); }}><span className="mr-1 hidden sm:inline md:mr-2" aria-hidden="true">{icon}</span>{label}</button>
         ))}
-        <button className="button-primary mt-1 text-left" onClick={() => {
-          setView("imports");
-          requestAnimationFrame(() => document.getElementById("import-files")?.focus());
-        }}><span aria-hidden="true" className="mr-2">＋</span>批次匯入</button>
       </nav>
       <div className="min-w-0">
         <div hidden={view !== "imports"}>

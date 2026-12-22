@@ -44,18 +44,18 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   const importPanel = page.getByRole("region", { name: "匯入截圖" });
 
   async function upload(count: number, includeInvalid = false) {
-    await nav.getByRole("button", { name: "批次匯入" }).click();
+    await nav.getByRole("button", { name: "匯入", exact: true }).click();
     const original = (index: number) => sharp({
       create: { width: 8, height: 8, channels: 3, background: { r: count, g: index, b: 20 } },
     }).png().toBuffer();
     const bytes = includeInvalid
       ? Array<Buffer>(count).fill(await original(0))
       : await Promise.all(Array.from({ length: count }, (_, index) => original(index)));
-    await importPanel.getByLabel("選擇截圖").setInputFiles(bytes.map((buffer, index) => ({
+    const chosen = bytes.map((buffer, index) => ({
       name: `image-${index}.png`,
       mimeType: "image/png",
       buffer: includeInvalid && index === count - 1 ? Buffer.from("invalid-png") : buffer,
-    })));
+    }));
     const errors: string[] = [];
     const capture = async (response: Response) => {
       const path = new URL(response.url()).pathname;
@@ -69,7 +69,7 @@ test("real private uploads, retry, review and library persistence", async ({ pag
     const sealed = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/seal"), { timeout: 40_000 });
     const response = await Promise.all([
       sealed,
-      importPanel.getByRole("button", { name: `匯入 ${count} 張` }).click(),
+      importPanel.getByLabel("選擇截圖").setInputFiles(chosen),
     ]).then(([reply]) => reply).catch(async (cause: unknown) => {
       const status = (await importPanel.innerText()).slice(0, 1200);
       throw new Error(`Could not seal ${count} items. ${status}\n${errors.join("\n")}`, { cause });
@@ -130,15 +130,16 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   expect(done.error).toBeNull();
   expect(done.data).toBeTruthy();
 
-  await nav.getByRole("button", { name: "最近匯入" }).click();
-  await expect(importPanel.getByText("本批整理成果")).toBeVisible();
-  const partition = importPanel.locator('dl[aria-label="批次主要狀態"] dd');
-  const counts = await partition.allTextContents();
-  expect(counts.map(Number).reduce((sum, count) => sum + count, 0)).toBe(5);
-  await importPanel.getByText("單張進度與診斷").click();
+  await nav.getByRole("button", { name: "匯入", exact: true }).click();
+  const outcome = importPanel.getByRole("group", { name: "整理結果" });
+  await expect(outcome.getByRole("status")).toHaveText("0 張整理好，1 張要你看，1 張沒有成功");
+  await expect(outcome.getByText("略過 3 張重複截圖")).toBeVisible();
+  await importPanel.getByText("每張的詳細資料").click();
+  const counts = await importPanel.getByLabel("篩選單張狀態").locator("option:not([value=all])").allTextContents();
+  expect(counts.map((text) => Number(text.match(/（(\d+)）/)![1])).reduce((sum, count) => sum + count, 0)).toBe(5);
   await importPanel.getByLabel("篩選單張狀態").selectOption("review");
-  await expect(importPanel.getByRole("button", { name: "審核草稿" })).toHaveCount(1);
-  await importPanel.getByRole("button", { name: "審核草稿" }).click();
+  await expect(importPanel.getByRole("button", { name: "核對這張" })).toHaveCount(1);
+  await importPanel.getByRole("button", { name: "核對這張" }).click();
   const review = page.getByRole("region", { name: "待審草稿" });
   await expect(review.getByText(/重要欄位需要核對/)).toBeVisible();
   await review.getByRole("checkbox", { name: /測試咖啡店/ }).check();
@@ -154,10 +155,11 @@ test("real private uploads, retry, review and library persistence", async ({ pag
 
   await nav.getByRole("button", { name: "收藏庫", exact: true }).click();
   const library = page.getByRole("region", { name: "收藏庫" });
+  const categoryFilter = library.getByRole("group", { name: "類別篩選" });
   await library.getByLabel("搜尋收藏").fill("拿鐵");
-  await library.getByLabel("類別篩選").selectOption({ label: "美食" });
+  await categoryFilter.getByRole("button", { name: "美食" }).click();
   await expect(library.getByRole("button", { name: /已修正的拿鐵/ })).toBeVisible();
-  await library.getByLabel("類別篩選").selectOption({ label: "旅遊" });
+  await categoryFilter.getByRole("button", { name: "旅遊" }).click();
   await expect(library.getByText("沒有符合的收藏。")).toBeVisible();
 
   await page.getByRole("button", { name: "登出" }).click();
@@ -165,6 +167,8 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   await library.getByLabel("搜尋收藏").fill("已修正");
   await library.getByRole("button", { name: /已修正的拿鐵/ }).click();
   await expect(library.getByRole("img", { name: "來源截圖 1" })).toBeVisible();
+  await expect(library.getByLabel("摘要")).toHaveCount(0);
+  await library.getByRole("button", { name: "編輯", exact: true }).click();
   await library.getByLabel("摘要").fill("重新登入後編輯");
   await library.getByRole("button", { name: "儲存卡片" }).click();
   await expect(library.getByRole("status").filter({ hasText: "已儲存卡片" })).toBeVisible();
@@ -173,7 +177,7 @@ test("real private uploads, retry, review and library persistence", async ({ pag
 
   expect((await service.from("cards").select("archive_method").eq("id", done.data).single()).data?.archive_method).toBe("manual");
 
-  await nav.getByRole("button", { name: "分類與收藏集合" }).click();
+  await nav.getByRole("button", { name: "分類", exact: true }).click();
   const groups = page.getByRole("region", { name: "分類與收藏集合" });
   await groups.getByLabel("自訂類別名稱").fill("咖啡筆記");
   await groups.getByRole("button", { name: "儲存自訂類別" }).click();
@@ -182,7 +186,7 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   await groups.getByRole("button", { name: "儲存收藏集合" }).click();
   await expect(groups.getByRole("status")).toHaveText("已儲存。");
   await nav.getByRole("button", { name: "收藏庫", exact: true }).click();
-  await expect(library.getByLabel("類別篩選").locator("option", { hasText: "咖啡筆記" })).toHaveCount(1);
+  await expect(categoryFilter.getByRole("button", { name: "咖啡筆記" })).toHaveCount(1);
   await library.getByRole("button", { name: /已修正的拿鐵/ }).click();
   const membership = library.getByRole("checkbox", { name: "日常收藏" });
   await membership.click();
@@ -257,7 +261,13 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   expect(archived.data).toEqual({ state: "confirmed", archive_method: "automatic", review_reasons: [] });
   await nav.getByRole("button", { name: "收藏庫", exact: true }).click();
   await library.getByRole("button", { name: /自動整理的咖啡/ }).click();
-  await expect(library.getByLabel("卡片標題")).toHaveValue("自動整理的咖啡");
+  const opened = library.getByRole("region", { name: "收藏內容" });
+  await expect(opened.getByRole("heading", { name: "自動整理的咖啡" })).toBeVisible();
+  await expect(opened.getByText("未核對")).toBeVisible();
+  await opened.getByRole("button", { name: "內容沒問題" }).click();
+  await expect(library.getByRole("status")).toHaveText("已標示為核對過。");
+  await expect(opened.getByText("未核對")).toHaveCount(0);
+  await opened.getByRole("button", { name: "編輯", exact: true }).click();
   await library.getByLabel("卡片標題").fill("已修正自動歸檔");
   await library.getByLabel("主類別").selectOption({ label: "其他" });
   await library.getByRole("button", { name: "儲存卡片" }).click();
@@ -265,20 +275,20 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   expect((await service.from("cards").select("archive_method,title,categories(preset_key)").eq("id", autoId).single()).data)
     .toEqual({ archive_method: "automatic", title: "已修正自動歸檔", categories: { preset_key: "other" } });
   await finishControlledBatch(50);
-  const batchPicker = importPanel.getByLabel("最近匯入批次");
+  const batchPicker = importPanel.getByLabel("之前的匯入");
   const selectedBatch = await batchPicker.inputValue();
   expect(selectedBatch).toBeTruthy();
   const batchRoute = `**/api/imports/${selectedBatch}`;
   await page.route(batchRoute, (route) => route.fulfill({ status: 401, json: { error: { code: "unauthenticated" } } }));
   await page.reload();
-  await nav.getByRole("button", { name: "最近匯入" }).click();
+  await nav.getByRole("button", { name: "匯入", exact: true }).click();
   await expect(importPanel.getByRole("alert")).toContainText("請重新登入");
   await page.unroute(batchRoute);
   await page.getByRole("button", { name: "登出" }).click();
   await signIn(page, email, password);
-  await nav.getByRole("button", { name: "最近匯入" }).click();
+  await nav.getByRole("button", { name: "匯入", exact: true }).click();
   await expect(batchPicker).toHaveValue(selectedBatch);
-  await expect(importPanel.getByText("本批整理成果")).toBeVisible();
+  await expect(outcome).toBeVisible();
   await page.route(batchRoute, (route) => route.abort());
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect(importPanel.getByRole("alert")).toContainText("服務暫時不可用");
@@ -287,7 +297,7 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   await expect(importPanel.getByRole("alert")).toHaveCount(0);
   await expect(batchPicker).toHaveValue(selectedBatch);
   await nav.getByRole("button", { name: "收藏庫", exact: true }).click();
-  await library.getByRole("group", { name: "預設類別捷徑" }).getByRole("button", { name: "其他", exact: true }).click();
+  await categoryFilter.getByRole("button", { name: "其他", exact: true }).click();
   await library.getByLabel("搜尋收藏").fill("ＱＡ　　跨 類");
   const edited = await service.from("cards").update({ summary: "QA 跨類備註" }).eq("id", autoId);
   expect(edited.error).toBeNull();

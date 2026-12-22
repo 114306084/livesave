@@ -50,8 +50,8 @@ it.each(["價格請洽 0800", "0800-123-456", "Call +886 2 2345 6789"])("flags c
   } })).toEqual(["important_field_unclear"]);
 });
 
-it("requires human verification even for coherent extraction, without treating missing optional fields as errors", async () => {
-  const { preorganizationReasons } = await import("../src/contracts/organization");
+it("archives coherent extractions unverified, but always leaves events to a person", async () => {
+  const { archivesWithoutReview, preorganizationReasons } = await import("../src/contracts/organization");
   const examples = [
     ["class_notes", { course: "物理", topic: "牛頓運動定律" }],
     ["food", { venue: "同名咖啡", price: null }],
@@ -66,6 +66,8 @@ it("requires human verification even for coherent extraction, without treating m
     const output = { title: "待對照截圖", summary: "", extraction: { category, fields: { ...defaults, ...fields } } };
     if (!isAnalysisOutput(output)) throw Error("Invalid controlled output");
     expect(preorganizationReasons(output)).toEqual(["source_unverified"]);
+    expect(archivesWithoutReview(output)).toBe(category !== "event");
+    expect(archivesWithoutReview({ ...output, title: "截圖" })).toBe(false);
   }
 });
 

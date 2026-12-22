@@ -100,12 +100,11 @@ test("live Gemini image and anyOf schema survive review and sign-in", async ({ p
     await signIn(page, email, password);
 
     const nav = page.getByRole("navigation", { name: "工作區" });
-    await nav.getByRole("button", { name: "批次匯入" }).click();
+    await nav.getByRole("button", { name: "匯入", exact: true }).click();
     const imports = page.getByRole("region", { name: "匯入截圖" });
-    await imports.getByLabel("選擇截圖").setInputFiles({ name: `acceptance.${format}`, mimeType: mime, buffer: input });
     const [sealed] = await Promise.all([
       page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/seal"), { timeout: 20_000 }),
-      imports.getByRole("button", { name: "匯入 1 張" }).click(),
+      imports.getByLabel("選擇截圖").setInputFiles({ name: `acceptance.${format}`, mimeType: mime, buffer: input }),
     ]);
     expect(sealed.ok()).toBe(true);
     const { items } = await sealed.json();
@@ -159,15 +158,16 @@ test("live Gemini image and anyOf schema survive review and sign-in", async ({ p
     evidence.stage = "review_confirm_search_relogin";
     const library = page.getByRole("region", { name: "收藏庫" });
     const revisedTitle = `驗收修正 ${randomUUID()}`;
-    await expect(imports.getByText("本批整理成果")).toBeVisible();
+    await expect(imports.getByRole("group", { name: "整理結果" })).toBeVisible();
     if (automatic) {
-      await imports.getByRole("button", { name: "查看整理結果" }).click();
+      await imports.getByRole("button", { name: "看收藏庫" }).click();
       await library.getByRole("button").filter({ has: page.getByText(extraction.title, { exact: true }) }).click();
+      await library.getByRole("button", { name: "編輯", exact: true }).click();
       await library.getByLabel("卡片標題").fill(revisedTitle);
       await library.getByRole("button", { name: "儲存卡片" }).click();
     } else {
-      await imports.getByText("單張進度與診斷").click();
-      await imports.getByRole("button", { name: "審核草稿" }).click();
+      await imports.getByText("每張的詳細資料").click();
+      await imports.getByRole("button", { name: "核對這張" }).click();
       const review = page.getByRole("region", { name: "待審草稿" });
       await expect(review.getByRole("img", { name: "來源截圖 1" })).toBeVisible();
       await review.getByLabel("卡片標題").fill(revisedTitle);

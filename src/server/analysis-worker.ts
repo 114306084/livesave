@@ -2,7 +2,7 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { AnalysisFailure, type AnalysisProvider } from "./ai/provider";
 import { isAnalysisOutput } from "@/contracts/analysis";
-import { preorganizationReasons } from "@/contracts/organization";
+import { archivesWithoutReview, preorganizationReasons } from "@/contracts/organization";
 import { verifyScreenshot } from "./screenshot";
 
 type Claim = { id: string; user_id: string; image_id: string; lease_token: string };
@@ -36,10 +36,12 @@ export async function runAnalysisWorker(
     };
   }
 
-  const reasons = preorganizationReasons(result);
-  const { data, error } = await db.rpc("complete_analysis_for_review", { ...lease, output: result, reasons });
+  const automatic = archivesWithoutReview(result);
+  const { data, error } = automatic
+    ? await db.rpc("complete_analysis_with_organization", { ...lease, output: result, reasons: [] })
+    : await db.rpc("complete_analysis_for_review", { ...lease, output: result, reasons: preorganizationReasons(result) });
   if (error) throw new Error("Worker completion unavailable");
-  return { status: data ? "draft_created" : "lease_expired" };
+  return { status: !data ? "lease_expired" : automatic ? "auto_archived" : "draft_created" };
 
   async function extract(job: Claim) {
     try {

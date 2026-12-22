@@ -7,14 +7,9 @@ import {
   type SignUploadRequest, type SignUploadResponse,
 } from "@/contracts/imports";
 import { categoryNames, reviewReasonLabels, type ReviewReason } from "@/contracts/organization";
-import { batchStates, itemProgressLabel, primaryBatchState } from "@/contracts/import-progress";
-import type { BatchState, JobErrorCode } from "@/contracts/jobs";
+import { batchStates, itemProgressLabel, primaryBatchState, secondsPerImage } from "@/contracts/import-progress";
+import type { JobErrorCode } from "@/contracts/jobs";
 import type { BrowserSupabase } from "./workspace";
-
-const batchLabels: Record<BatchState, string> = {
-  uploading: "等待上傳完成", processing: "分析中", completed: "處理完成",
-  partial_failure: "部分失敗", failed: "批次失敗",
-};
 
 export const errorLabels: Record<JobErrorCode | ImportApiErrorCode, string> = {
   upload_failed: "上傳未完成", invalid_image: "無法辨識圖檔或格式不符", image_unavailable: "無法讀取原圖",
@@ -100,7 +95,6 @@ export function ImportPanel({
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [filenames, setFilenames] = useState<string[]>([]);
-  const [chosenThumbnails, setChosenThumbnails] = useState<string[]>([]);
   const [savedThumbnails, setSavedThumbnails] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<keyof typeof batchStates | "all">("all");
   const [fileError, setFileError] = useState("");
@@ -111,7 +105,7 @@ export function ImportPanel({
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const active = useRef<AbortController | null>(null);
-  const observedDrafts = useRef(new Set<string>());
+  const observedCards = useRef(new Set<string>());
 
   useEffect(() => {
     const abort = new AbortController();
@@ -125,12 +119,6 @@ export function ImportPanel({
       });
     return () => abort.abort();
   }, [client, userId, batchId, historyRefresh]);
-
-  useEffect(() => {
-    const urls = files.map((file) => file ? URL.createObjectURL(file) : "");
-    const timer = setTimeout(() => setChosenThumbnails(urls), 0);
-    return () => { clearTimeout(timer); urls.forEach((url) => { if (url) URL.revokeObjectURL(url); }); };
-  }, [files]);
 
   const imageKey = [...new Set(progress?.items.flatMap(({ imageId }) => imageId ?? []) ?? [])].join(",");
   useEffect(() => {
@@ -162,9 +150,9 @@ export function ImportPanel({
   useEffect(() => {
     let changed = false;
     for (const item of progress?.items ?? []) {
-      const id = item.analysis?.draftId;
-      if (id && !observedDrafts.current.has(id)) {
-        observedDrafts.current.add(id);
+      const id = item.analysis?.cardId;
+      if (id && !observedCards.current.has(id)) {
+        observedCards.current.add(id);
         changed = true;
       }
     }
@@ -234,6 +222,7 @@ export function ImportPanel({
     setSkipped(selected.filter((file) => !getFileInfo(file)).map((file) => ({ name: file.name, reason: rejectionReason(file) })));
     if (!accepted.length) event.currentTarget.value = "";
     setFiles(accepted);
+    if (accepted.length) void start(accepted);
   }
 
   function showItem(item: ImportItemProgress) {
@@ -280,12 +269,12 @@ export function ImportPanel({
     setFiles([]);
   }
 
-  async function sendItems(id: string, indexes: number[], signal: AbortSignal) {
+  async function sendItems(id: string, source: File[], indexes: number[], signal: AbortSignal) {
     let allUploaded = true;
     for (let offset = 0; offset < indexes.length; offset += uploadConcurrency) {
       signal.throwIfAborted();
       const group = indexes.slice(offset, offset + uploadConcurrency);
-      const results = await Promise.all(group.map((index) => uploadItem(id, index, files[index], signal)));
+      const results = await Promise.all(group.map((index) => uploadItem(id, index, source[index], signal)));
       if (results.includes(false)) allUploaded = false;
     }
     if (allUploaded) await seal(id, signal);
@@ -306,16 +295,16 @@ export function ImportPanel({
     }
   }
 
-  async function start() {
+  async function start(chosen: File[]) {
     await perform(async (signal) => {
       const { batchId: id, items } = await post<CreateImportResponse>(
-        "/api/imports", signal, { expectedCount: files.length, filenames: files.map(({ name }) => name) },
+        "/api/imports", signal, { expectedCount: chosen.length, filenames: chosen.map(({ name }) => name) },
       );
       try {
         localStorage.setItem(sessionKey, id);
       } catch { /* Progress remains available for the current view. */ }
       setBatchId(id);
-      setFilenames(files.map(({ name }) => name));
+      setFilenames(chosen.map(({ name }) => name));
       setItemErrors({});
       setProgress({
         state: "uploading",
@@ -323,32 +312,31 @@ export function ImportPanel({
           ...item, state: "awaiting_upload", errorCode: null, imageId: null, analysis: null,
         })),
       });
-      await sendItems(id, items.map(({ index }) => index), signal);
+      await sendItems(id, chosen, items.map(({ index }) => index), signal);
     });
   }
 
   const finishedCount = progress?.items.filter(({ state }) => ["succeeded", "failed", "duplicate"].includes(state)).length ?? 0;
-  const effectiveStates = progress?.items.map(({ analysis, state }) => analysis?.state ?? state) ?? [];
-  const waitingLabel = effectiveStates.includes("running") ? "分析中"
-    : progress?.items.some(({ analysis }) => analysis?.state === "retry_wait" &&
-      analysis.errorCode === "provider_rate_limited") ? "配額暫停"
-      : effectiveStates.includes("retry_wait") ? "等待重試" : "排隊中";
+  const waitingForQuota = progress?.items.some(({ analysis }) =>
+    analysis?.state === "retry_wait" && analysis.errorCode === "provider_rate_limited");
   const byState = Object.groupBy(progress?.items ?? [], primaryBatchState);
   const shownItems = filter === "all" ? progress?.items ?? [] : byState[filter] ?? [];
   const settled = progress && progress.state !== "uploading" && !shouldPoll(progress);
   const resultItems = progress?.items.filter(({ state }) => state !== "duplicate") ?? [];
-  const automatic = resultItems.filter(({ analysis }) => analysis?.outcome === "automatic").length;
+  const archived = resultItems.filter(({ analysis }) => analysis?.cardState === "confirmed").length;
   const review = resultItems.filter(({ analysis }) => analysis?.draftId).length;
   const failed = resultItems.filter(({ state }) => state === "failed").length;
   const duplicates = (progress?.items.length ?? 0) - resultItems.length;
-  const grouped = Object.groupBy(resultItems, ({ analysis }) => analysis?.category ?? "uncategorized");
-  const resultKey = settled ? `${batchId}:${automatic}:${review}:${failed}` : null;
+  const resultKey = settled ? `${batchId}:${archived}:${review}:${failed}` : null;
   useEffect(() => {
     if (resultKey) onBatchChanged();
   }, [resultKey, onBatchChanged]);
 
   const pending = progress?.items.filter(({ state }) => state === "awaiting_upload") ?? [];
   const uploading = progress?.state === "uploading";
+  const remaining = (progress?.items.length ?? 0) - finishedCount;
+  const waitingText = waitingForQuota ? "免費額度暫時用完，稍後會自動繼續。"
+    : `還有 ${remaining} 張，約 ${Math.ceil(remaining * secondsPerImage / 60)} 分鐘。你可以先去看收藏庫。`;
   const needsReselection = pending.some(({ index }) => !files[index]);
 
   function reselectPending(event: ChangeEvent<HTMLInputElement>) {
@@ -380,49 +368,24 @@ export function ImportPanel({
   return (
     <section aria-labelledby="import-heading" className="panel">
       <h2 id="import-heading" className="text-xl font-semibold">匯入截圖</h2>
-      <p className="mt-2 text-sm text-stone-600">批次進度會保留。Preview 的分析由開啟頁面時的請求推進。關閉網站後，尚未完成的工作可能等到你再次開啟才繼續。</p>
       {!uploading && !busy && (
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="grid gap-1 text-sm font-medium">
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <label className="button-primary inline-flex cursor-pointer items-center focus-within:outline-2 focus-within:outline-offset-2">
             選擇截圖
-            <input id="import-files" className="input max-w-full" type="file" multiple accept={imageMimeTypes.join(",")} onChange={chooseFiles} />
+            <input id="import-files" className="sr-only" type="file" multiple accept={imageMimeTypes.join(",")} onChange={chooseFiles} />
           </label>
-          <button className="button-primary" disabled={!files.length} onClick={() => void start()}>
-            匯入{files.length ? ` ${files.length} 張` : ""}
-          </button>
+          {files.length > 0 && <button className="button-secondary" onClick={() => void start(files)}>重新上傳 {files.length} 張</button>}
         </div>
       )}
-      {!uploading && !busy && files.length > 0 && <div className="mt-3">
-        <p role="status" className="text-sm font-medium">已選 {files.length} 張，格式與大小檢查通過。</p>
-        <ul className="mt-2 flex max-w-full gap-2 overflow-x-auto pb-2">
-          {files.map((file, index) => <li className="w-20 shrink-0" key={index}>
-            {chosenThumbnails[index] && <Image src={chosenThumbnails[index]} width={80} height={64} alt="" unoptimized className="h-16 w-20 rounded object-cover" />}
-            <span className="block truncate text-xs" title={file.name}>{file.name}</span>
-          </li>)}
-        </ul>
-      </div>}
-      {historyError && <div className="mt-3 flex items-center gap-2">
-        <p role="alert" className="text-sm text-red-800">{historyError}</p>
-        <button className="button-secondary" onClick={() => setHistoryRefresh((value) => value + 1)}>重新載入最近匯入</button>
-      </div>}
-      {recent.length > 0 && <label className="mt-4 grid gap-1 text-sm font-medium">
-        最近匯入批次
-        <select className="input" disabled={busy} value={recent.some(({ id }) => id === batchId) ? batchId! : ""}
-          onChange={(event) => chooseBatch(event.target.value)}>
-          <option value="" disabled>選擇批次</option>
-          {recent.map(({ id, created_at, expected_count, sealed_at }) => <option key={id} value={id}>
-            {new Intl.DateTimeFormat("zh-TW", { dateStyle: "short", timeStyle: "short" }).format(new Date(created_at))} · {expected_count} 張{!sealed_at && " · 尚待上傳"}
-          </option>)}
-        </select>
-      </label>}
+      <p className="mt-2 text-sm text-stone-600">選好就會上傳，並送到 Google Gemini 整理。一次最多 {maxBatchSize} 張。</p>
       {fileError && <p role="alert" className="mt-3 text-sm text-red-800">{fileError}</p>}
       {skipped.length > 0 && <div role="alert" className="mt-3 text-sm text-red-800">
-        <p className="font-medium">有 {skipped.length} 張無法匯入{files.length > 0 && "，其餘可以繼續"}：</p>
+        <p className="font-medium">有 {skipped.length} 張無法匯入{files.length > 0 && "，其餘會繼續"}：</p>
         <ul className="mt-1 max-h-40 list-disc overflow-auto pl-5">
           {skipped.map(({ name, reason }, index) => <li key={index} className="break-all">{name}（{reason}）</li>)}
         </ul>
       </div>}
-      {busy && <p role="status" className="mt-3 text-sm text-stone-600">正在處理上傳…</p>}
+      {busy && <p role="status" className="mt-3 text-sm text-stone-600">正在上傳…</p>}
       {(requestError || pollError) && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <p role="alert" className="text-sm text-red-800">{requestError || pollError}</p>
@@ -431,45 +394,37 @@ export function ImportPanel({
       )}
       {progress && (
         <div className="mt-5">
-          <div className="flex justify-between gap-2 text-sm font-medium" aria-live="polite">
-            <span>{progress.state === "processing" ? waitingLabel : batchLabels[progress.state]}</span>
-            <span>{finishedCount} / {progress.items.length} 張</span>
-          </div>
-          {progress.createdAt && <p className="text-sm text-stone-600">建立於 <time dateTime={progress.createdAt}>
-            {new Intl.DateTimeFormat("zh-TW", { dateStyle: "medium", timeStyle: "short" }).format(new Date(progress.createdAt))}
-          </time></p>}
-          <progress aria-label="批次完成張數" className="mt-2 w-full" max={progress.items.length} value={finishedCount} />
-          <dl aria-label="批次主要狀態" className="my-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-            {Object.entries(batchStates).map(([key, title]) => <div key={key} className="rounded bg-stone-100 p-2">
-              <dt>{title}</dt><dd>{byState[key as keyof typeof batchStates]?.length ?? 0}</dd>
-            </div>)}
-          </dl>
+          {!settled && <>
+            <p className="text-sm font-medium">{uploading ? "上傳中" : `已整理 ${finishedCount} / ${progress.items.length} 張`}</p>
+            {!uploading && <>
+              <progress aria-label="已整理張數" className="mt-2 w-full" max={progress.items.length} value={finishedCount} />
+              <p role="status" className="text-sm text-stone-600">{waitingText}</p>
+            </>}
+          </>}
           {settled && (
-            <div className="my-4 rounded-xl paper-summary p-4 text-sm">
-              <h3 className="font-semibold">本批整理成果</h3>
-              <dl className="mt-2 grid grid-cols-3 gap-2">
-                {[["自動整理", automatic], ["需確認", review], ["分析失敗", failed]].map(([label, count]) =>
-                  <div key={label}><dt>{label}</dt><dd className="text-2xl font-semibold">{count}</dd></div>)}
-              </dl>
-              {duplicates > 0 && <p className="mt-2">略過 {duplicates} 張重複截圖</p>}
-              <ul className="mt-2 flex flex-wrap gap-x-3">
-                {Object.entries(categoryNames).flatMap(([key, name]) => {
-                  const count = grouped[key as keyof typeof grouped]?.length;
-                  return count ? [<li key={key}>{name} {count}</li>] : [];
-                })}
-              </ul>
+            <div className="rounded-xl paper-summary p-4" role="group" aria-label="整理結果">
+              <p role="status" className="text-lg font-semibold">
+                {[`${archived} 張整理好`, review && `${review} 張要你看`, failed && `${failed} 張沒有成功`].filter(Boolean).join("，")}
+              </p>
+              {duplicates > 0 && <p className="mt-1 text-sm">略過 {duplicates} 張重複截圖</p>}
               <div className="mt-3 flex flex-wrap gap-2">
-                <button className="button-primary" onClick={() => onResults("library")}>查看整理結果</button>
-                {(review > 0 || failed > 0) && <button className="button-secondary" onClick={() => onResults("inbox")}>前往待處理</button>}
+                {(review > 0 || failed > 0) && <button className="button-primary" onClick={() => onResults("inbox")}>前往待處理</button>}
+                <button className={review > 0 || failed > 0 ? "button-secondary" : "button-primary"} onClick={() => onResults("library")}>看收藏庫</button>
               </div>
             </div>
           )}
-          <details open={!settled} className="mt-2">
-            <summary className="cursor-pointer text-sm font-medium">單張進度與診斷</summary>
+          <details open={Object.values(itemErrors).some(Boolean) || undefined} className="mt-3">
+            <summary className="cursor-pointer text-sm font-medium">每張的詳細資料</summary>
+          {progress.createdAt && <p className="mt-2 text-sm text-stone-600">匯入時間 <time dateTime={progress.createdAt}>
+            {new Intl.DateTimeFormat("zh-TW", { dateStyle: "medium", timeStyle: "short" }).format(new Date(progress.createdAt))}
+          </time></p>}
           <label className="mt-2 grid gap-1 text-sm">篩選單張狀態
             <select className="input" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}>
               <option value="all">全部圖片</option>
-              {Object.entries(batchStates).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+              {Object.entries(batchStates).flatMap(([key, title]) => {
+                const count = byState[key as keyof typeof batchStates]?.length ?? 0;
+                return count || filter === key ? [<option key={key} value={key}>{title}（{count}）</option>] : [];
+              })}
             </select>
           </label>
           {shownItems.length === 0 && <p className="mt-2 text-sm">此狀態沒有圖片。</p>}
@@ -499,8 +454,8 @@ export function ImportPanel({
                         setProgress(await post<ImportProgress>(`${importUrl(batchId, index)}/retry`, signal));
                       })}>重試分析</button>
                     )}
-                    {analysis?.cardState === "confirmed" && analysis.cardId && <button className="button-secondary" onClick={() => onOpenCard(analysis.cardId!)}>查看收藏卡片</button>}
-                    {draftId && <button className="button-secondary" onClick={() => onReview(draftId)}>審核草稿</button>}
+                    {analysis?.cardState === "confirmed" && analysis.cardId && <button className="button-secondary" onClick={() => onOpenCard(analysis.cardId!)}>查看卡片</button>}
+                    {draftId && <button className="button-secondary" onClick={() => onReview(draftId)}>核對這張</button>}
                   </div>
                 </li>
               );
@@ -513,7 +468,7 @@ export function ImportPanel({
         <div className="mt-3 flex flex-wrap gap-2">
           {!pending.length && <button className="button-primary" onClick={() => void perform((signal) => seal(batchId, signal))}>完成上傳</button>}
           {pending.length > 0 && !needsReselection && (
-            <button className="button-primary" onClick={() => void perform((signal) => sendItems(batchId, pending.map(({ index }) => index), signal))}>
+            <button className="button-primary" onClick={() => void perform((signal) => sendItems(batchId, files, pending.map(({ index }) => index), signal))}>
               重試待上傳圖片
             </button>
           )}
@@ -528,6 +483,20 @@ export function ImportPanel({
           )}
         </div>
       )}
+      {historyError && <div className="mt-3 flex items-center gap-2">
+        <p role="alert" className="text-sm text-red-800">{historyError}</p>
+        <button className="button-secondary" onClick={() => setHistoryRefresh((value) => value + 1)}>重新載入之前的匯入</button>
+      </div>}
+      {recent.length > 0 && <label className="mt-5 grid gap-1 border-t border-stone-200 pt-4 text-sm font-medium">
+        之前的匯入
+        <select className="input" disabled={busy} value={recent.some(({ id }) => id === batchId) ? batchId! : ""}
+          onChange={(event) => chooseBatch(event.target.value)}>
+          <option value="" disabled>選擇一次匯入</option>
+          {recent.map(({ id, created_at, expected_count, sealed_at }) => <option key={id} value={id}>
+            {new Intl.DateTimeFormat("zh-TW", { dateStyle: "short", timeStyle: "short" }).format(new Date(created_at))} · {expected_count} 張{!sealed_at && " · 尚待上傳"}
+          </option>)}
+        </select>
+      </label>}
     </section>
   );
 }

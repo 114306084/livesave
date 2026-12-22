@@ -65,7 +65,7 @@ test("related screenshots merge with two original previews and split back into d
   await review.getByLabel("價格").fill("125");
   await review.getByRole("button", { name: "確認並收藏" }).click();
   const library = page.getByRole("region", { name: "收藏庫" });
-  await nav.getByRole("button", { name: "分類與收藏集合" }).click();
+  await nav.getByRole("button", { name: "分類", exact: true }).click();
   const groups = page.getByRole("region", { name: "分類與收藏集合" });
   await groups.getByLabel("收藏集合名稱").fill("合併後新增集合");
   await groups.getByRole("button", { name: "儲存收藏集合" }).click();
@@ -95,7 +95,7 @@ test("related screenshots merge with two original previews and split back into d
   await expect(library.getByText("已刪除卡片。")).toBeVisible();
   await expect(library.getByRole("button", { name: /咖啡截圖 1/ })).toHaveCount(0);
   await library.getByRole("button", { name: /咖啡截圖 2/ }).click();
-  await expect(library.getByLabel("卡片標題")).toBeVisible();
+  await expect(library.getByRole("region", { name: "收藏內容" }).getByRole("heading", { name: "咖啡截圖 2" })).toBeVisible();
   const stale = await db.from("cards").delete().eq("user_id", userId).eq("title", "咖啡截圖 2").select("id");
   expect(stale.data).toHaveLength(1);
   page.once("dialog", (dialog) => void dialog.accept());

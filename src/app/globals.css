@@ -65,30 +65,31 @@ body {
 .brand-mark {
   display: grid;
   place-items: center;
-  width: 3.3rem;
-  height: 3.3rem;
+  width: 2.5rem;
+  height: 2.5rem;
   border: 1px solid #bd765f;
   border-radius: .8rem;
   background: var(--peach);
   color: white;
   box-shadow: 0 8px 18px #a24b3c36;
-  font-size: 1.65rem;
+  font-size: 1.3rem;
 }
 
 .workspace-nav {
   border: 1px solid var(--line);
   background: #fffaf1f5;
   border-radius: 1.35rem;
-  padding: .55rem;
+  padding: .35rem;
   box-shadow: 0 8px 26px #8c4d3310;
 }
 
 .workspace-tab {
   color: var(--muted);
-  text-align: left;
+  text-align: center;
   white-space: nowrap;
 }
 
+@media (width >= 48rem) { .workspace-tab { text-align: left; } }
 .workspace-tab:hover { background: #fff3e8; }
 .workspace-tab[aria-current="page"] { color: var(--peach-dark); background: #f9e0d4; font-weight: 700; }
 

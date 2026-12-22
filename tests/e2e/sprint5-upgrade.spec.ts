@@ -43,11 +43,11 @@ test("in-place upgrade and application-only recovery preserve old and new cards"
   }
 
   async function uploadAndComplete(rgb: number, title: string, upgraded: boolean) {
-    if (upgraded) await page.getByRole("button", { name: "批次匯入", exact: true }).click();
+    if (upgraded) await page.getByRole("button", { name: "匯入", exact: true }).click();
     const image = await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: rgb, g: 10, b: 20 } } }).png().toBuffer();
-    await page.getByLabel("選擇截圖").setInputFiles({ name: "synthetic.png", mimeType: "image/png", buffer: image });
     const sealed = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/seal"));
-    await page.getByRole("button", { name: "匯入 1 張" }).click();
+    await page.getByLabel("選擇截圖").setInputFiles({ name: "synthetic.png", mimeType: "image/png", buffer: image });
+    if (!upgraded) await page.getByRole("button", { name: "匯入 1 張" }).click();
     expect((await sealed).ok()).toBe(true);
     const { data, error } = await service.rpc("claim_analysis_jobs", { batch_limit: 1 });
     expect(error).toBeNull();
@@ -103,7 +103,7 @@ notify pgrst, 'reload schema';
   await page.getByRole("button", { name: "登出" }).click();
   await signIn(page, "/");
   await library.getByRole("button", { name: /升級後自動收藏/ }).click();
-  await expect(library.getByLabel("摘要")).toHaveValue("舊版儲存的摘要");
+  await expect(library.getByRole("region", { name: "收藏內容" }).getByText("舊版儲存的摘要")).toBeVisible();
   await expect.poll(() => library.getByRole("img", { name: "來源截圖 1" })
     .evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(8);
   const audit = await service.from("cards").select("state, archive_method, archived_at").eq("id", automatic).single();

@@ -21,13 +21,15 @@ type DraftSummary = {
   card_images: { image_id: string; user_id: string }[];
 };
 type Category = { id: string; name: string; preset_key?: string | null };
-type Draft = DraftSummary & { category_id: string; summary: string; origin_job_id: string | null };
+type Draft = DraftSummary & {
+  summary: string; origin_job_id: string | null; archive_method: string | null; human_reviewed_at: string | null;
+};
 type Preview = { id: string; url: string | null };
-type ReviewData = { draft: Draft; categories: Category[]; previews: Preview[]; original: unknown };
+export type ReviewData = { draft: Draft; categories: Category[]; previews: Preview[]; original: unknown };
 
-async function loadReview(client: BrowserSupabase, id: string, state: CardState, signal: AbortSignal): Promise<ReviewData> {
+export async function loadReview(client: BrowserSupabase, id: string, state: CardState, signal: AbortSignal): Promise<ReviewData> {
   const [cardResult, categoryResult, linkResult] = await Promise.all([
-    client.from("cards").select("id, title, summary, category_id, extracted_fields, origin_job_id")
+    client.from("cards").select("id, title, summary, category_id, extracted_fields, origin_job_id, archive_method, human_reviewed_at")
       .eq("id", id).eq("state", state).is("merged_into_id", null).eq("merged_archive", false).abortSignal(signal).maybeSingle().overrideTypes<Draft, { merge: false }>(),
     client.from("categories").select("id, name, preset_key").order("name").abortSignal(signal).overrideTypes<Category[], { merge: false }>(),
     client.from("card_images").select("image_id").eq("card_id", id).abortSignal(signal).overrideTypes<{ image_id: string }[], { merge: false }>(),
@@ -402,6 +404,10 @@ export function ReviewPanel({
 
 const detailsId = "card-details";
 
+export function scrollToDetails() {
+  document.getElementById(detailsId)?.scrollIntoView({ block: "start" });
+}
+
 export function returnToCard(elementId: string) {
   requestAnimationFrame(() => document.getElementById(elementId)?.scrollIntoView({ block: "center" }));
 }
@@ -468,7 +474,7 @@ export function DraftEditor({
 
   // The editor is short until its card arrives, so bring it into view again once it has its full height.
   useEffect(() => {
-    document.getElementById(detailsId)?.scrollIntoView({ block: "start" });
+    scrollToDetails();
   }, [loaded]);
 
   const preset = review?.categories.find((item) => item.id === category)?.preset_key as PresetCategory | null | undefined;

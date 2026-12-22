@@ -130,6 +130,15 @@ export function preorganizationReasons(output: AnalysisOutput) {
   return [...organizationReasons(output), "source_unverified" as const];
 }
 
+/** Events always wait for a person, because a wrong date costs more than a wrong note. */
+export function archivesWithoutReview(output: AnalysisOutput) {
+  return output.extraction.category !== "event" && organizationReasons(output).length === 0;
+}
+
+export function isUnverified(card: { archive_method: string | null; human_reviewed_at: string | null }) {
+  return card.archive_method === "automatic" && !card.human_reviewed_at;
+}
+
 type FieldValues = Record<string, unknown>;
 
 function hasText(value: unknown) {

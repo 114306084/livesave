@@ -7,7 +7,7 @@ Next.js App Router 在 Vercel 提供頁面與短時間 API。Supabase Auth 管�
 | auth.users | 使用者來源。新增帳號觸發七個預設分類 |
 | import_batches、analysis_jobs | 一批有多個獨立項目，每項以批次及零起算索引唯一識別 |
 | images | 同帳號同 SHA-256 唯一，重複項目可指向同一原圖 |
-| categories、cards | 每卡一個分類。draft 經人工確認成為 confirmed |
+| categories、cards | 每卡一個分類。沒有疑點的整理結果直接成為 confirmed 並標示未核對，活動與有疑點的先留在 draft 等人工確認 |
 | card_images、card_collections | 卡片與原圖、集合分別多對多 |
 | merge_suggestions | 同帳號卡片對，包含理由及 pending、accepted、rejected |
 
@@ -66,11 +66,15 @@ Sprint 4 將已接受的合併歷史與可刪除的原卡分開。拆分前的�
 
 Migration `20261124000100` 追加歸檔方式、時間和原因。收藏可見性沿用 `state`，以獨立的 `archive_method` 區分自動與人工，舊卡片不回填。批次摘要記錄初次整理時的主類別與結果，即使使用者之後改類別。原圖、RLS 和合併拆分歷史沿用原契約。
 
-工作區預設收藏庫。待處理分為擷取例外、相關截圖和使用者可重試的失敗。最近匯入顯示批次選單及成果摘要，單張狀態可以展開查看。分類與收藏集合有獨立入口。新 Preview 部署前先在隔離 Supabase 套用 migration，現有 Preview 仍使用原資料和版本。
+工作區預設收藏庫。待處理分為擷取例外、相關截圖和使用者可重試的失敗。匯入頁選好圖就上傳，完成後顯示整理好、要確認與失敗的張數，單張狀態可以展開查看。分類與收藏集合有獨立入口。收藏卡片先顯示內容與連結，按編輯才出現表單。新 Preview 部署前先在隔離 Supabase 套用 migration，現有 Preview 仍使用原資料和版本。
 
 ## P0 預整理
 
 Worker 以服務端限定 RPC 在同一交易保存分析、來源圖片與待確認原因。模型輸出保持在工作結果，卡片的人工修正獨立保存。新增欄位辨識人工操作時間，既有自動歸檔及原圖關聯保留。批次存放原始檔名且只由同帳號查詢，縮圖用私人 Storage 短時效網址。進度主狀態以每張工作為單位互斥分類，完全重複也只計一次。
+
+Worker 依 `archivesWithoutReview` 決定去向。`organizationReasons` 沒有列出疑點、且類別不是活動時，呼叫 `complete_analysis_with_organization` 直接收藏，`archive_method` 記為 `automatic`。其他結果呼叫 `complete_analysis_for_review` 留為草稿。使用者儲存卡片或按「內容沒問題」後，資料庫觸發器寫入 `human_reviewed_at`，未核對標示隨之消失。這些規則看不出模型抄錯但格式正常的內容，因此未核對的卡片可能有錯。
+
+兩次 Gemini 請求至少間隔 10 秒，由 `claim_next_analysis` 在資料庫強制，一次只分析一張，低於免費方案每分鐘 15 次的上限。
 
 ## 批次確認
 

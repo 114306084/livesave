@@ -60,7 +60,7 @@ test("main can read and edit a card confirmed by the newer build after migration
   const current = page.getByRole("region", { name: "收藏庫" });
   await current.getByLabel("搜尋收藏").fill(title);
   await current.getByRole("button", { name: new RegExp(title) }).click();
-  await expect(current.getByLabel("摘要")).toHaveValue("回切舊版後儲存");
+  await expect(current.getByRole("region", { name: "收藏內容" }).getByText("回切舊版後儲存")).toBeVisible();
   const result = await service.from("cards").select("human_reviewed_at,archive_method,state,extracted_fields")
     .eq("id", cardId).single();
   expect(result.error).toBeNull();

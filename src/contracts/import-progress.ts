@@ -3,7 +3,7 @@ import type { ImportItemProgress } from "./imports";
 const labels = {
   awaiting_upload: "等待上傳", queued: "排隊中", running: "分析中", retry_wait: "等待重試",
   succeeded: "未收藏", failed: "處理失敗", duplicate: "完全重複",
-  quota: "配額暫停", archived: "已收藏", review: "待確認",
+  quota: "等待免費額度", archived: "已收藏", review: "要你看",
 } as const;
 
 export function itemProgressLabel(item: ImportItemProgress) {
@@ -18,8 +18,8 @@ export function itemProgressLabel(item: ImportItemProgress) {
 
 export const batchStates = {
   awaiting_upload: "等待上傳", queued: "排隊中", running: "分析中", retry_wait: "等待重試",
-  quota: "配額暫停", automatic: "已自動收藏", archived: "人工收藏",
-  review: "待人工確認", duplicate: "完全重複", failed: "處理失敗", succeeded: "未收藏",
+  quota: "等待免費額度", automatic: "已收藏，未核對", archived: "已收藏",
+  review: "要你看", duplicate: "完全重複", failed: "處理失敗", succeeded: "未收藏",
 } as const;
 
 export function primaryBatchState(item: ImportItemProgress): keyof typeof batchStates {
@@ -31,3 +31,6 @@ export function primaryBatchState(item: ImportItemProgress): keyof typeof batchS
   if (item.analysis?.cardState === "confirmed") return item.analysis.outcome === "automatic" ? "automatic" : "archived";
   return "succeeded";
 }
+
+/** Matches the default interval between free-tier Gemini requests. */
+export const secondsPerImage = 10;

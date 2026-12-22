@@ -19,7 +19,8 @@ for (;;) {
       throw new Error("Worker disabled or unauthorized. Check local credentials and Free Tier settings.");
     }
     if (status !== "idle") process.stdout.write(`Worker: ${status}\n`);
-    await delay(result.ok ? 15_000 : 60_000);
+    // The database enforces the interval between Gemini requests, so this only sets how soon a new job is noticed.
+    await delay(result.ok ? 2_000 : 60_000);
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("Worker disabled")) throw error;
     process.stderr.write("Worker endpoint unavailable. Retrying in 60 seconds.\n");

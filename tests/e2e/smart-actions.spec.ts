@@ -55,7 +55,7 @@ test("shows safe mobile links and exports a user-confirmed calendar event", asyn
   await library.getByRole("button", { name: /查看擷取網址/ }).click();
   await expect(library.getByRole("link", { name: /前往 stay/ })).toHaveAttribute("rel", "noopener noreferrer");
 
-  await library.getByRole("button", { name: "確認活動日期" }).click();
+  await library.getByRole("listitem").getByRole("button", { name: "確認活動日期" }).click();
   await expect(library.getByRole("link", { name: "預填 Google Calendar" })).toHaveCount(0);
   await library.getByLabel("開始日期").fill("2026-11-30");
   await library.getByLabel("開始時間").fill("09:00");
