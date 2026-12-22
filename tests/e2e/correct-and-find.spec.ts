@@ -23,7 +23,7 @@ test("corrects a misfiled draft in view, moves to the next one and finds it agai
   const other = categories.data!.find(({ preset_key }) => preset_key === "other")!.id;
   const cards = Array.from({ length: 30 }, (_, index) => ({
     id: randomUUID(), user_id, category_id: other, state: "draft", title: `草稿 ${index}`,
-    extracted_fields: { notes: `貼文 ${index}` }, review_reasons: ["source_unverified"],
+    extracted_fields: { notes: index === 21 ? "長筆記內容。".repeat(150) : `貼文 ${index}` }, review_reasons: ["source_unverified"],
     created_at: new Date(Date.UTC(2025, 0, 1, 0, 60 - index)).toISOString(),
   }));
   expect((await db.from("cards").insert(cards)).error).toBeNull();
@@ -63,6 +63,9 @@ test("corrects a misfiled draft in view, moves to the next one and finds it agai
 
   await expect(editor.getByLabel("卡片標題")).toHaveValue("草稿 21");
   await expect(editor.getByLabel("卡片標題")).toBeInViewport();
+  // Long notes stay readable in the editor without stretching the list.
+  expect((await editor.locator('[name="field:notes"]').boundingBox())!.height).toBeGreaterThan(150);
+  expect((await review.getByRole("button", { name: /^草稿 21/ }).boundingBox())!.height).toBeLessThan(160);
   page.once("dialog", (dialog) => dialog.dismiss());
   await editor.getByRole("button", { name: "不收藏" }).click();
   await expect(editor.getByLabel("卡片標題")).toHaveValue("草稿 21");

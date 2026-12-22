@@ -345,7 +345,7 @@ export function ReviewPanel({
                 onClick={() => { setNotice(""); onReview(draft.id); }}
               >
                 <span className="block font-medium">{draft.title}</span>
-                <span className="block text-xs">{group?.name}
+                <span className="line-clamp-3 text-xs">{group?.name}
                   {fields.map(([key, value]) => ` · ${fieldLabels[key] ?? key}：${String(value)}`)}
                 </span>
                 {!draft.card_images.length && <span className="block text-xs text-amber-900">缺少來源圖</span>}
@@ -381,7 +381,7 @@ export function ReviewPanel({
               {image && !sourceUnavailable(item) && <a href={image} target="_blank" rel="noopener noreferrer"
                 className="float-right ml-2 rounded px-2 py-1 text-amber-900 underline" aria-label={`預覽查看原圖 ${item.title}`}>原圖</a>}
               <strong>{item.title}</strong> · {group?.name}
-              {reviewFields(item, group).map(([key, value]) => <p key={key} className="break-words">{fieldLabels[key] ?? key} · {value}</p>)}
+              {reviewFields(item, group).map(([key, value]) => <p key={key} className="line-clamp-4 break-words">{fieldLabels[key] ?? key} · {value}</p>)}
               {item.review_reasons.map((reason) => <p key={reason} className="text-amber-900">{reviewReasonLabels[reason]}</p>)}
               {needsAcknowledgement(item) && <label className="flex min-h-11 items-center gap-2 text-amber-900">
                 <input type="checkbox" checked={acknowledged.includes(item.id)} disabled={confirming}
@@ -479,7 +479,7 @@ export function DraftEditor({
     return (
       <label className="grid gap-1 text-sm font-medium" key={key}>
         {fieldLabels[key] ?? key}
-        <textarea className="input" name={`field:${key}`} rows={1} value={typeof value === "string" ? value : ""}
+        <textarea className="input" name={`field:${key}`} rows={typeof value === "string" && (value.length > 60 || value.includes("\n")) ? 8 : 1} value={typeof value === "string" ? value : ""}
           onChange={(event) => setValues((previous) => ({ ...previous, [key]: event.target.value }))} />
       </label>
     );
