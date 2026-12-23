@@ -10,7 +10,7 @@ export const fieldLabels: Record<string, string> = {
   property: "住宿名稱", checkInText: "入住日期", checkOutText: "退房日期",
   officialUrl: "網站原始網址", bookingUrl: "訂房原始網址", startDateTime: "活動開始（含時差）", endDateTime: "活動結束（含時差）",
   eventName: "活動名稱", organizer: "主辦方", deadlineText: "截止日期",
-  product: "商品", brand: "品牌", seller: "賣家",
+  extraInfo: "補充資訊", product: "商品", brand: "品牌", seller: "賣家",
 };
 
 export type CardState = "draft" | "confirmed";

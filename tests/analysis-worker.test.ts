@@ -7,11 +7,11 @@ vi.mock("server-only", () => ({}));
 afterEach(() => vi.unstubAllGlobals());
 
 const food = (venue: string): AnalysisOutput => ({
-  title: "巷口小吃", summary: "", extraction: { category: "food", fields: { venue, dish: null, address: null, price: null, url: null } },
+  title: "巷口小吃", summary: "", extraction: { category: "food", fields: { venue, dish: null, address: null, price: null, url: null, extraInfo: null } },
 });
 const event: AnalysisOutput = {
   title: "路跑", summary: "", extraction: { category: "event", fields: {
-    eventName: "路跑", organizer: null, dateText: "2026-11-30", deadlineText: null, address: null, price: null, url: null,
+    eventName: "路跑", organizer: null, dateText: "2026-11-30", deadlineText: null, address: null, price: null, url: null, extraInfo: null,
   } },
 };
 

@@ -2,10 +2,10 @@ import Ajv from "ajv";
 
 export const categoryFields = {
   class_notes: ["course", "topic", "notes"],
-  food: ["venue", "dish", "address", "price", "url"],
-  travel: ["destination", "place", "address", "dateText", "url"],
-  lodging: ["property", "address", "checkInText", "checkOutText", "price", "url"],
-  event: ["eventName", "organizer", "dateText", "deadlineText", "address", "price", "url"],
+  food: ["venue", "dish", "address", "price", "url", "extraInfo"],
+  travel: ["destination", "place", "address", "dateText", "url", "extraInfo"],
+  lodging: ["property", "address", "checkInText", "checkOutText", "price", "url", "extraInfo"],
+  event: ["eventName", "organizer", "dateText", "deadlineText", "address", "price", "url", "extraInfo"],
   shopping: ["product", "brand", "seller", "price", "url"],
   other: ["notes"],
 } as const;
@@ -72,6 +72,7 @@ export const analysisInstructions = [
   "Choose one category and write a short title and summary based only on the screenshot.",
   "For category fields, return null when missing or unclear.",
   "In notes, record the useful content itself instead of describing the screenshot. Cover it from beginning to end and condense long text. Keep each condition, exception and warning with the step or advice it limits.",
+  "In extraInfo, copy what someone needs for a visit that no other field holds: opening hours, closed days, the nearest station or directions, phone numbers, and advice such as booking ahead. Put one item per line and start it with a short Traditional Chinese label. Opening hours and closed days belong here, not in dateText. Return null when the screenshot shows none.",
   "Copy dates, prices, addresses and URLs verbatim. Do not infer missing parts or currencies.",
   "If the screenshot warns against something, never present it as a recommendation. State the warning or leave it out.",
   "For food and travel, if a complete Google Maps URL appears, copy it verbatim to url.",

@@ -105,7 +105,7 @@ test("corrects a misfiled draft in view, moves to the next one and finds it agai
   expect((await db.storage.from("screenshots").download(`${user_id}/${imageId}`)).error).toBeNull();
   const saved = await db.from("cards").select("state,extracted_fields").eq("id", cards[20].id).single();
   expect(saved.data).toEqual({ state: "confirmed", extracted_fields: {
-    notes: "貼文 20", venue: "小日子咖啡", address: "臺北市大安區示範路1號", dish: null, price: null, url: null,
+    notes: "貼文 20", venue: "小日子咖啡", address: "臺北市大安區示範路1號", dish: null, price: null, url: null, extraInfo: null,
   } });
 
   await page.getByRole("button", { name: "收藏庫", exact: true }).click();

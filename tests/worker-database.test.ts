@@ -56,14 +56,14 @@ it("persists quota cooldown and atomically commits a lease, draft and source", a
       .toEqual([{ draft_id: draft, organization_outcome: null }]);
     const cases = [
       { category: "other", fields: { notes: "帶傘出門" }, expected: [] },
-      { category: "food", fields: { venue: "餐廳", dish: null, address: null, price: null, url: null },
+      { category: "food", fields: { venue: "餐廳", dish: null, address: null, price: null, url: null, extraInfo: null },
         expected: ["identity_missing", "important_field_unclear"] },
-      { category: "lodging", fields: { property: "海景飯店", address: null, price: null, url: null,
+      { category: "lodging", fields: { property: "海景飯店", address: null, price: null, url: null, extraInfo: null,
         checkInText: "2026-02-30", checkOutText: null }, expected: ["important_field_unclear"] },
       { category: "shopping", fields: { product: "登山包", brand: null, seller: null, price: "價格請洽 0800", url: null },
         expected: ["important_field_unclear"] },
       { category: "event", fields: { eventName: "城市路跑", dateText: "12/10 暫定", deadlineText: null,
-        organizer: null, address: null, price: null, url: null }, expected: ["important_field_unclear"] },
+        organizer: null, address: null, price: null, url: null, extraInfo: null }, expected: ["important_field_unclear"] },
     ];
     for (const [index, { category, fields, expected }] of cases.entries()) {
       const extraction = { ...output, extraction: { category, fields } };

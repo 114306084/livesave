@@ -4,7 +4,7 @@ import { editableFields, organizationReasons } from "../src/contracts/organizati
 
 it("archives identifiable extraction despite optional null values", () => {
   expect(organizationReasons({ title: "拿鐵", summary: "", extraction: {
-    category: "food", fields: { venue: null, dish: "拿鐵", price: null, address: null, url: null },
+    category: "food", fields: { venue: null, dish: "拿鐵", price: null, address: null, url: null, extraInfo: null },
   } })).toEqual([]);
 });
 
@@ -14,7 +14,7 @@ it("separates missing identity, ambiguous values and conflicting dates", () => {
   } })).toEqual(["category_unclear", "identity_missing"]);
   expect(organizationReasons({ title: "海景飯店", summary: "", extraction: {
     category: "lodging", fields: {
-      property: "海景飯店", address: null, price: "可能是 3000", url: null,
+      property: "海景飯店", address: null, price: "可能是 3000", url: null, extraInfo: null,
       checkInText: "2026-12-11", checkOutText: "2026-12-10",
     },
   } })).toEqual(["important_field_unclear", "conflicting_dates"]);
@@ -26,21 +26,21 @@ it.each([
   "12/10 暫定", "29/02/25", "2026-12-10 not yet confirmed", "2026-12-10 tentative", "04/05/2026", "２０２６－０２－３０",
 ])("sends unclear date %s for review", (dateText) => {
   expect(organizationReasons({ title: "城市路跑", summary: "", extraction: {
-    category: "event", fields: { eventName: "城市路跑", dateText, deadlineText: null, organizer: null, address: null, price: null, url: null },
+    category: "event", fields: { eventName: "城市路跑", dateText, deadlineText: null, organizer: null, address: null, price: null, url: null, extraInfo: null },
   } })).toContain("important_field_unclear");
 });
 
 it.each(["2000-02-29", "2024/2/29", "29/02/2024", "02/29/2024", "29 February 2024", "2024年2月29日", "2月29日", null])(
   "accepts a valid or absent date (%s)", (dateText) => {
     expect(organizationReasons({ title: "城市路跑", summary: "", extraction: {
-      category: "event", fields: { eventName: "城市路跑", dateText, deadlineText: null, organizer: null, address: null, price: null, url: null },
+      category: "event", fields: { eventName: "城市路跑", dateText, deadlineText: null, organizer: null, address: null, price: null, url: null, extraInfo: null },
     } })).toEqual([]);
   },
 );
 
 it("does not use a generic venue as restaurant identity", () => {
   expect(organizationReasons({ title: "午餐推薦", summary: "", extraction: {
-    category: "food", fields: { venue: "餐廳", dish: null, price: null, address: null, url: null },
+    category: "food", fields: { venue: "餐廳", dish: null, price: null, address: null, url: null, extraInfo: null },
   } })).toEqual(["identity_missing", "important_field_unclear"]);
 });
 
@@ -76,7 +76,7 @@ it("offers every field of a new category and keeps content from the old one", ()
     expect(editableFields(category, { notes: "IG 貼文" }).fields).toEqual(expect.arrayContaining([...categoryFields[category]]));
   }
   expect(editableFields("food", { notes: "IG 貼文" })).toEqual({
-    fields: ["venue", "dish", "address", "price", "url"], leftover: ["notes"],
+    fields: ["venue", "dish", "address", "price", "url", "extraInfo"], leftover: ["notes"],
   });
   // Clearing leftover text while typing must not remove its input. Values typed before a switch stay visible.
   expect(editableFields("food", { notes: "IG 貼文" }, { notes: "" }).leftover).toEqual(["notes"]);

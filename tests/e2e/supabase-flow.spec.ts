@@ -124,7 +124,7 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   const done = await service.rpc("complete_analysis_for_review", {
     reasons: ["important_field_unclear"], job_id: first.jobId, token: retry.data[0].lease_token, output: {
       title: "測試咖啡店", summary: "來源卡片",
-      extraction: { category: "food", fields: { venue: "咖啡店", dish: "拿鐵", address: null, price: null, url: null } },
+      extraction: { category: "food", fields: { venue: "咖啡店", dish: "拿鐵", address: null, price: null, url: null, extraInfo: null } },
     },
   });
   expect(done.error).toBeNull();
@@ -226,7 +226,7 @@ test("real private uploads, retry, review and library persistence", async ({ pag
           title, summary: "受控擷取測試",
           extraction: { category: "event", fields: {
             eventName: title, organizer: null, dateText: review ? "12/10 暫定" : "2024-02-29",
-            deadlineText: null, address: null, price: null, url: null,
+            deadlineText: null, address: null, price: null, url: null, extraInfo: null,
           } },
         };
         if (!isAnalysisOutput(output)) throw new Error("Invalid controlled extraction");
