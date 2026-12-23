@@ -170,6 +170,7 @@ test("live Gemini image and anyOf schema survive review and sign-in", async ({ p
       await imports.getByRole("button", { name: "核對這張" }).click();
       const review = page.getByRole("region", { name: "待審草稿" });
       await expect(review.getByRole("img", { name: "來源截圖 1" })).toBeVisible();
+      await review.getByRole("button", { name: "編輯", exact: true }).click();
       await review.getByLabel("卡片標題").fill(revisedTitle);
       await review.getByRole("button", { name: "確認並收藏" }).click();
       await nav.getByRole("button", { name: "收藏庫", exact: true }).click();

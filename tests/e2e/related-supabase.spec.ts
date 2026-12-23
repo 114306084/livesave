@@ -60,6 +60,7 @@ test("related screenshots merge with two original previews and split back into d
   await expect(suggestions.getByText(/｜150/)).toBeVisible();
   const review = page.getByRole("region", { name: "待審草稿" });
   await expect(review.getByRole("img", { name: /來源截圖/ })).toHaveCount(2);
+  await review.getByRole("button", { name: "編輯", exact: true }).click();
   await expect(review.getByLabel("價格")).toHaveValue("");
   await review.getByLabel("卡片標題").fill("合併後的修訂");
   await review.getByLabel("價格").fill("125");

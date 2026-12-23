@@ -4,7 +4,7 @@ import type { PresetCategory } from "@/contracts/analysis";
 import { useEffect, useState, type FormEvent } from "react";
 import { SmartActions } from "./smart-actions";
 import { CardReader } from "./card-reader";
-import { CardDetails, fieldLabels, returnToCard, scrollToDetails } from "./review-panel";
+import { CardDetails, fieldLabels, returnToCard, scrollToDetails } from "./card-details";
 import { searchPatterns } from "@/contracts/search";
 import type { BrowserSupabase } from "./workspace";
 

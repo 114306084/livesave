@@ -164,6 +164,17 @@ button.category-chip[aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentC
   transform: rotate(-5deg);
 }
 .album-photo .screenshot-thumbnail { border-radius: .15rem; }
+.action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding: .6rem 0;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
 .paper-feedback { color: #6f3e30; }
 .paper-summary { color: var(--ink); background: #fbe6d8; }
 .paper-row:hover, .paper-row[aria-pressed="true"] { background: #fbede2; }

@@ -45,7 +45,10 @@ test("corrects a misfiled draft in view, moves to the next one and finds it agai
   await review.getByRole("button", { name: /^草稿 20/ }).click();
   const editor = page.getByRole("region", { name: "核對草稿" });
   await expect(editor.getByRole("img", { name: "來源截圖 1" })).toBeInViewport();
-  await expect(editor.getByLabel("卡片標題")).toBeInViewport();
+  const heading = (title: string) => editor.getByRole("heading", { name: title, exact: true });
+  await expect(heading("草稿 20")).toBeInViewport();
+  await expect(editor.getByRole("button", { name: "確認並收藏" })).toBeInViewport();
+  await editor.getByRole("button", { name: "編輯", exact: true }).click();
 
   const fieldNames = () => editor.locator('[name^="field:"]').evaluateAll((inputs) =>
     inputs.map((input) => input.getAttribute("name")!.slice("field:".length)));
@@ -61,36 +64,43 @@ test("corrects a misfiled draft in view, moves to the next one and finds it agai
   await expect(editor.getByLabel("店家")).toHaveValue("小日子咖啡");
   await editor.getByRole("button", { name: "確認並收藏" }).click();
 
-  await expect(editor.getByLabel("卡片標題")).toHaveValue("草稿 21");
-  await expect(editor.getByLabel("卡片標題")).toBeInViewport();
+  await expect(heading("草稿 21")).toBeInViewport();
+  // The decision stays in reach however long the notes are.
+  await expect(editor.getByRole("button", { name: "確認並收藏" })).toBeInViewport();
+  await editor.getByRole("button", { name: "編輯", exact: true }).click();
   // Long notes stay readable in the editor without stretching the list.
   expect((await editor.locator('[name="field:notes"]').boundingBox())!.height).toBeGreaterThan(150);
   expect((await review.getByRole("button", { name: /^草稿 21/ }).boundingBox())!.height).toBeLessThan(160);
+  await editor.getByRole("button", { name: "不改了，回到內容" }).click();
   page.once("dialog", (dialog) => dialog.dismiss());
   await editor.getByRole("button", { name: "不收藏" }).click();
-  await expect(editor.getByLabel("卡片標題")).toHaveValue("草稿 21");
+  await expect(heading("草稿 21")).toBeVisible();
   await review.getByRole("button", { name: /^草稿 22/ }).click();
   page.once("dialog", (dialog) => dialog.accept());
   await editor.getByRole("button", { name: "不收藏" }).click();
-  await expect(editor.getByLabel("卡片標題")).toHaveValue("草稿 23");
+  await expect(heading("草稿 23")).toBeVisible();
   await review.getByRole("checkbox", { name: "選取草稿 草稿 25", exact: true }).check();
   await review.getByRole("checkbox", { name: "選取草稿 草稿 26", exact: true }).check();
   page.once("dialog", (dialog) => dialog.accept());
   await review.getByRole("button", { name: "不收藏所選" }).click();
   await expect(review.getByRole("status")).toHaveText("已略過 2 張，不會加入收藏庫。");
-  await expect(editor.getByLabel("卡片標題")).toHaveValue("草稿 23");
+  await expect(heading("草稿 23")).toBeVisible();
   const kept = await db.from("cards").select("title").eq("user_id", user_id);
   expect(kept.data).toHaveLength(27);
   expect(kept.data!.map(({ title }) => title)).not.toEqual(expect.arrayContaining(["草稿 22"]));
   await review.getByRole("button", { name: /^草稿 24/ }).click();
   page.once("dialog", (dialog) => dialog.accept());
-  await review.getByRole("button", { name: "不收藏 草稿 24" }).click();
-  await expect(editor.getByLabel("卡片標題")).toHaveValue("草稿 27");
+  await review.getByRole("button", { name: "不收藏", exact: true }).click();
+  await expect(heading("草稿 27")).toBeVisible();
   await review.getByRole("button", { name: /^草稿 21/ }).click();
-  await expect(editor.getByLabel("卡片標題")).toHaveValue("草稿 21");
+  await expect(heading("草稿 21")).toBeVisible();
+  await editor.getByRole("button", { name: "確認並收藏" }).click();
+  await expect(heading("草稿 23")).toBeVisible();
+  expect((await db.from("cards").select("state,human_reviewed_at").eq("id", cards[21].id).single()).data)
+    .toEqual({ state: "confirmed", human_reviewed_at: expect.any(String) });
   await editor.getByRole("button", { name: "稍後處理" }).click();
   await expect(editor).toHaveCount(0);
-  await expect(review.getByRole("button", { name: /^草稿 21/ })).toBeInViewport();
+  await expect(review.getByRole("button", { name: /^草稿 23/ })).toBeInViewport();
   expect((await db.from("images").select("id").eq("id", imageId)).data).toHaveLength(1);
   expect((await db.storage.from("screenshots").download(`${user_id}/${imageId}`)).error).toBeNull();
   const saved = await db.from("cards").select("state,extracted_fields").eq("id", cards[20].id).single();

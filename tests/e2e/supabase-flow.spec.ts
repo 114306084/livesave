@@ -142,12 +142,13 @@ test("real private uploads, retry, review and library persistence", async ({ pag
   await expect(importPanel.getByRole("button", { name: "核對這張" })).toHaveCount(1);
   await importPanel.getByRole("button", { name: "核對這張" }).click();
   const review = page.getByRole("region", { name: "待審草稿" });
-  await expect(review.getByText(/重要欄位需要核對/)).toBeVisible();
+  await expect(review.getByRole("region", { name: "核對草稿" }).getByText("重要欄位需要核對")).toBeVisible();
   await review.getByRole("checkbox", { name: /測試咖啡店/ }).check();
   await review.getByLabel("待處理項目的新類別").selectOption({ label: "旅遊" });
   await review.getByRole("button", { name: "批次改類別" }).click();
   await expect(review.getByRole("status")).toHaveText("已重新分類 1 張草稿。");
   await review.getByRole("button", { name: /^測試咖啡店/ }).click();
+  await review.getByRole("button", { name: "編輯", exact: true }).click();
   await expect(review.getByLabel("主類別").locator("option:checked")).toHaveText("旅遊");
   await review.getByLabel("主類別").selectOption({ label: "美食" });
   await expect(review.getByRole("img", { name: "來源截圖 1" })).toBeVisible();

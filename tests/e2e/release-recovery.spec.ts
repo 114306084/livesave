@@ -40,11 +40,9 @@ test("main can read and edit a card confirmed by the newer build after migration
 
   await signIn(page, "/");
   await page.getByRole("button", { name: "待處理", exact: true }).click();
-  await page.getByRole("button", { name: "核對後確認" }).click();
-  const preview = page.getByRole("region", { name: /確認前預覽/ });
-  await preview.getByRole("checkbox", { name: /沒有來源圖/ }).check();
-  await preview.getByRole("button", { name: "確認收藏這些卡片" }).click();
-  await expect(page.getByText(/已確認 1 張草稿/)).toBeVisible();
+  await page.getByRole("region", { name: "待審草稿" }).getByRole("button", { name: new RegExp(title) }).click();
+  await page.getByRole("button", { name: "確認並收藏" }).click();
+  await expect(page.getByText("已確認並收藏草稿。")).toBeVisible();
 
   const main = await browser.newPage();
   await signIn(main, legacy);
