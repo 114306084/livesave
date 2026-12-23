@@ -6,9 +6,9 @@ import { SmartActions } from "./smart-actions";
 import type { BrowserSupabase } from "./workspace";
 
 /** Shows a card for reading. The form only appears when the person asks to edit. */
-export function CardReader({ client, id, state = "confirmed", onChanged, onDiscard }: {
-  client: BrowserSupabase; id: string; state?: CardState;
-  onChanged: (message: string, confirmed: boolean) => void; onDiscard?: () => void;
+export function CardReader({ client, id, state = "confirmed", verifying = false, onChanged, onDiscard, onSkip }: {
+  client: BrowserSupabase; id: string; state?: CardState; verifying?: boolean;
+  onChanged: (message: string, confirmed: boolean) => void; onDiscard?: () => void; onSkip?: () => void;
 }) {
   const [card, setCard] = useState<ReviewData | null>(null);
   const [editing, setEditing] = useState(false);
@@ -92,6 +92,7 @@ export function CardReader({ client, id, state = "confirmed", onChanged, onDisca
           <h4 className="text-2xl font-black break-words">{draft.title}</h4>
         </div>
         {state === "draft" && <p className="rounded-2xl paper-summary px-4 py-2 text-sm">{warning}</p>}
+        {state === "confirmed" && !verifying && <SmartActions card={{ id, fields: draft.extracted_fields, category: preset, imageIds: previews.map((image) => image.id) }} />}
         {draft.summary && <p className="break-words whitespace-pre-wrap">{draft.summary}</p>}
         {details.length > 0 && <dl className="text-sm">
           {details.map(([key, value]) => <div key={key} className="grid grid-cols-[5rem_minmax(0,1fr)] gap-2 border-t border-[var(--line)] py-2.5">
@@ -99,14 +100,14 @@ export function CardReader({ client, id, state = "confirmed", onChanged, onDisca
             <dd className="font-medium break-words whitespace-pre-wrap">{value}</dd>
           </div>)}
         </dl>}
-        {state === "confirmed" && <SmartActions card={{ id, fields: draft.extracted_fields, category: preset, imageIds: previews.map((image) => image.id) }} />}
       </div>
     </div>
     {failure && <p role="alert" className="mt-3 text-sm text-red-800">{failure}</p>}
     <div className="action-bar mt-3">
       {state === "draft" && <button type="button" className="button-primary" disabled={busy} onClick={() => void confirm()}>確認並收藏</button>}
+      {state === "confirmed" && isUnverified(draft) && <button type="button" className={verifying ? "button-primary" : "button-secondary"} disabled={busy} onClick={() => void confirm()}>內容沒問題</button>}
       <button type="button" className="button-secondary" disabled={busy} onClick={() => setEditing(true)}>編輯</button>
-      {state === "confirmed" && isUnverified(draft) && <button type="button" className="button-secondary" disabled={busy} onClick={() => void confirm()}>內容沒問題</button>}
+      {onSkip && <button type="button" className="button-secondary" disabled={busy} onClick={onSkip}>跳過</button>}
       {onDiscard && <button type="button" className="button-secondary" disabled={busy} onClick={onDiscard}>不收藏</button>}
     </div>
   </>);

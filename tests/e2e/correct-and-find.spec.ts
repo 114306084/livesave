@@ -136,6 +136,37 @@ test("corrects a misfiled draft in view, moves to the next one and finds it agai
   await expect(library.getByRole("heading", { name: "台北的咖啡廳" })).toBeVisible();
   await expect(match).toBeVisible();
 
+  // The back button closes the card first, then the list. A reload keeps the place.
+  const cafeHeading = library.getByRole("heading", { name: "台北的咖啡廳" });
+  await match.click();
+  await expect(library.getByRole("region", { name: "收藏內容" })).toBeVisible();
+  await page.goBack();
+  await expect(cafeHeading).toBeVisible();
+  await page.reload();
+  await expect(cafeHeading).toBeVisible();
+  await page.goBack();
+  await expect(cafeHeading).toHaveCount(0);
+  await expect(library.getByRole("button", { name: /看全部/ })).toBeVisible();
+
+  // Cards the AI saved by itself wait in their own list, one at a time.
+  const automatic = await db.from("cards").insert(["甲店", "乙店"].map((title, index) => ({
+    user_id, category_id: categories.data!.find(({ preset_key }) => preset_key === "food")!.id, state: "confirmed", title,
+    extracted_fields: { venue: title }, archive_method: "automatic", archived_at: new Date().toISOString(), created_at: new Date(Date.UTC(2025, 0, 2, 0, 5 - index)).toISOString(),
+  }))).select("id,title");
+  expect(automatic.error).toBeNull();
+  await go(page, "確認");
+  const verify = page.getByRole("region", { name: /^還沒核對/ });
+  await verify.getByRole("button", { name: "開始核對" }).click();
+  await expect(verify.getByRole("heading", { name: "甲店" })).toBeVisible();
+  await verify.getByRole("button", { name: "跳過" }).click();
+  await expect(verify.getByRole("heading", { name: "乙店" })).toBeVisible();
+  await verify.getByRole("button", { name: "內容沒問題" }).click();
+  await verify.getByRole("button", { name: "再看一次跳過的" }).click();
+  await verify.getByRole("button", { name: "內容沒問題" }).click();
+  await expect(verify).toHaveCount(0);
+  const checked = await db.from("cards").select("human_reviewed_at").in("id", automatic.data!.map(({ id }) => id));
+  expect(checked.data!.every(({ human_reviewed_at }) => human_reviewed_at)).toBe(true);
+
   await go(page, "加截圖");
   const imports = page.getByRole("region", { name: "加截圖" });
   const files = await Promise.all(Array.from({ length: 9 }, async (_, index) => ({

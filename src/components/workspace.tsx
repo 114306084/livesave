@@ -1,6 +1,8 @@
 "use client";
 
 import { createBrowserClient } from "@supabase/ssr";
+import { VerifyPanel } from "./verify-panel";
+import { adjust, closeOver, goTo, openOver, usePlace, type View } from "./use-place";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { FailedAnalysis } from "./failed-analysis";
@@ -68,6 +70,7 @@ export default function Workspace() {
     try {
       const { error } = await client.auth.signOut({ scope: "local" });
       if (error) setAuthError("登出失敗，請再試一次。");
+      else window.history.replaceState(null, "", window.location.pathname);
     } catch {
       setAuthError("登出失敗，請再試一次。");
     } finally {
@@ -108,18 +111,14 @@ export default function Workspace() {
   );
 }
 
-type View = "library" | "inbox" | "imports" | "groups";
-
 function SignedInWorkspace({ client, user, signOut, signingOut, authError }: {
   client: BrowserSupabase; user: User; signOut: () => void; signingOut: boolean; authError: string;
 }) {
-  const [openedCardId, setOpenedCardId] = useState<string | null>(null);
-  const [draftId, setDraftId] = useState<string | null>(null);
+  const { view, search, draft } = usePlace();
+  const draftId = draft || null;
   const [drafts, setDrafts] = useState(0);
   const [keyword, setKeyword] = useState("");
   const [libraryRevision, setLibraryRevision] = useState(0);
-  const [visit, setVisit] = useState(0);
-  const [view, setView] = useState<View>("library");
   const refresh = useCallback(() => setLibraryRevision((current) => current + 1), []);
 
   useEffect(() => {
@@ -131,24 +130,39 @@ function SignedInWorkspace({ client, user, signOut, signingOut, authError }: {
     return () => abort.abort();
   }, [client, libraryRevision]);
 
+  useEffect(() => {
+    function onBack() {
+      // The search text itself stays out of the address, which only records that there is one.
+      if (!new URLSearchParams(window.location.search).has("search")) setKeyword("");
+    }
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
+  }, []);
+
   function go(next: View) {
-    setOpenedCardId(null);
     setKeyword("");
-    // Going back to the front page starts it afresh, without the filters of the last visit.
-    setVisit((current) => current + 1);
-    setView(next);
+    goTo(next === "library" ? {} : { view: next });
     window.scrollTo(0, 0);
   }
+
+  function find(text: string) {
+    setKeyword(text);
+    if (view !== "library") goTo({ search: "1" });
+    else if (text && !search) goTo({ ...Object.fromEntries(new URLSearchParams(window.location.search)), search: "1", card: "" });
+    else if (!text) adjust({ search: "" });
+  }
+
+  const openDraft = useCallback((id: string | null) => {
+    if (id) openOver("draft", id);
+    else closeOver("draft");
+  }, []);
 
   return (<>
     <header className="app-header" data-view={view}>
       <Brand />
       <label className="search">
         <Icon name="search" />
-        <input type="search" aria-label="搜尋收藏" placeholder="搜尋店名、地址、內容" value={keyword} onChange={(event) => {
-          setKeyword(event.target.value);
-          if (view !== "library") { setOpenedCardId(null); setView("library"); }
-        }} />
+        <input type="search" aria-label="搜尋收藏" placeholder="搜尋店名、地址、內容" value={keyword} onChange={(event) => find(event.target.value)} />
       </label>
       <nav aria-label="工作區" className="workspace-nav">
         <button className="nav-home" aria-current={view === "library" ? "page" : undefined} onClick={() => go("library")}><Icon name="lodging" />今天</button>
@@ -166,22 +180,20 @@ function SignedInWorkspace({ client, user, signOut, signingOut, authError }: {
     </header>
     {authError && <p role="alert" className="mb-3 text-sm text-red-800">{authError}</p>}
     <div hidden={view !== "imports"} className="page-narrow">
-      <ImportPanel client={client} userId={user.id} onResults={go} onOpenCard={(id) => { setOpenedCardId(id); setView("library"); }} onBatchChanged={refresh} onDraftsChanged={refresh} onReview={(id) => {
-        setDraftId(id);
-        setView("inbox");
-      }} />
+      <ImportPanel client={client} userId={user.id} onResults={go} onOpenCard={(id) => goTo({ card: id })} onBatchChanged={refresh} onDraftsChanged={refresh} onReview={(id) => goTo({ view: "inbox", draft: id })} />
     </div>
     {view === "inbox" && (
       <div className="grid gap-4">
-        <ReviewPanel revision={libraryRevision} client={client} draftId={draftId} onReview={setDraftId} onConfirm={refresh} />
-        <RelatedPanel client={client} onChange={(id) => { setDraftId(id ?? null); refresh(); }} />
+        <ReviewPanel revision={libraryRevision} client={client} draftId={draftId} onReview={openDraft} onConfirm={refresh} />
+        <VerifyPanel client={client} revision={libraryRevision} paused={draftId !== null} onStart={() => openDraft(null)} onChanged={refresh} />
+        <RelatedPanel client={client} onChange={(id) => { openDraft(id ?? null); refresh(); }} />
         <FailedAnalysis client={client} />
       </div>
     )}
     {(view === "library" || view === "groups") && (
-      <LibraryPanel key={openedCardId ?? `${view}-${visit}`} initialCardId={openedCardId} client={client} userId={user.id}
+      <LibraryPanel key={view} client={client} userId={user.id}
         revision={libraryRevision} groupsOnly={view === "groups"} keyword={keyword} drafts={drafts}
-        onClear={() => setKeyword("")} onReview={() => go("inbox")} onImport={() => go("imports")} />
+        onClear={() => find("")} onReview={() => go("inbox")} onImport={() => go("imports")} />
     )}
   </>);
 }

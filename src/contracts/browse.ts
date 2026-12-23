@@ -102,10 +102,10 @@ export function kindOf({ title, summary, preset, fields }: BrowseCard): string |
 }
 
 const categoryWords: Record<string, PresetCategory> = {
-  美食: "food", 餐廳: "food", 好吃的: "food", 旅遊: "travel", 景點: "travel", 住宿: "lodging",
+  美食: "food", 好吃: "food", 餐廳: "food", 好吃的: "food", 旅遊: "travel", 景點: "travel", 住宿: "lodging",
   活動: "event", 想買: "shopping", 商品: "shopping", 筆記: "class_notes",
 };
-const kindNames = Object.values(kinds).flatMap((rules) => rules.map(([kind]) => kind));
+const kindRules = new Map(Object.values(kinds).flat().map(([kind, words]) => [kind, words]));
 
 export type SearchPlan = { places: string[]; words: string[]; rest: string };
 
@@ -115,21 +115,23 @@ export function planSearch(keyword: string): SearchPlan {
   const rest: string[] = [];
   for (const term of normalizeText(keyword).split(/\s+/u).filter(Boolean)) {
     const place = firstNamed(term, places);
-    const left = place ? term.replace(new RegExp(`${place}[市縣]?`, "u"), "").replace(/^的|的$/gu, "") : term;
     if (place) plan.places.push(place);
-    if (left in categoryWords || kindNames.includes(left)) plan.words.push(left);
-    else if (left) rest.push(left);
+    const left = place ? term.replace(new RegExp(`${place}[市縣]?`, "u"), "").replace(/^的/u, "") : term;
+    const word = [left, left.replace(/的$/u, "")].find((value) => Object.hasOwn(categoryWords, value) || kindRules.has(value));
+    if (word) plan.words.push(word);
+    else if (left && left !== "的") rest.push(place ? left.replace(/的$/u, "") : left);
   }
   plan.rest = rest.join(" ");
   return plan;
 }
 
-/** A card also matches when its text holds the word, so this never finds less than a plain search. */
+/** A card also matches when its text fits the word, so a café that sells cake is found under both kinds. */
 export function matchesPlan(card: BrowseCard, plan: SearchPlan) {
   if (!plan.places.length && !plan.words.length) return true;
   const content = [card.title, card.summary, ...Object.values(card.fields)].map(text).join("\n");
   return plan.places.every((place) => content.includes(place) || placeOf(card) === place) &&
-    plan.words.every((word) => content.includes(word) || categoryWords[word] === card.preset || kindOf(card) === word);
+    plan.words.every((word) => content.includes(word) || categoryWords[word] === card.preset || kindOf(card) === word ||
+      kindRules.get(word)?.test(content));
 }
 
 const day = 86_400_000;

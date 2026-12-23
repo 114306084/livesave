@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PresetCategory } from "../src/contracts/analysis";
 import { countdown, kindOf, matchesPlan, placeOf, planSearch, type BrowseCard } from "../src/contracts/browse";
 import { tileSizes } from "../src/components/home-tiles";
+import { focusOf } from "../src/components/photo-focus";
 import { layOutTiles } from "../src/components/tile-layout";
 
 const card = (preset: PresetCategory, title: string, fields: Record<string, unknown> = {}, createdAt = "2026-12-24T03:00:00Z"): BrowseCard =>
@@ -39,6 +40,9 @@ describe("search", () => {
     expect(found("台南的美食")).toEqual(["阿村牛肉湯"]);
     expect(found("臺北咖啡廳")).toEqual(["小日子咖啡"]);
     expect(found("台北市 咖啡廳")).toEqual(["小日子咖啡"]);
+    expect(found("台北好吃的")).toEqual(["小日子咖啡"]);
+    expect(found("好吃的台南")).toEqual(["阿村牛肉湯"]);
+    expect(matchesPlan({ ...cafe, summary: "蛋糕也好吃" }, planSearch("台北甜點"))).toBe(true);
     expect(found("台南")).toEqual(["阿村牛肉湯", "台南兩天一夜"]);
   });
 
@@ -87,5 +91,16 @@ describe("home board", () => {
         if (new Set(cells).size !== cells.length || cells.length !== rows * columns) throw new Error(`Gap or overlap: ${tiles.map(({ id }) => id)}`);
       }
     }
+  });
+});
+
+describe("photo focus", () => {
+  const picture = (rows: string) => [...rows].flatMap((row) =>
+    Array.from({ length: 10 }, () => row === "p" ? [180, 90, 40, 255] : [255, 255, 255, 255]).flat());
+
+  it("moves the frame to the photo of a post and reports plain text", () => {
+    expect(focusOf(picture("....pppp.."), 10, 10, 4)).toEqual({ position: 4 / 6, hasPhoto: true });
+    expect(focusOf(picture(".........."), 10, 10, 4).hasPhoto).toBe(false);
+    expect(focusOf(picture("pp"), 10, 2, 8)).toEqual({ position: 0.5, hasPhoto: true });
   });
 });

@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import type { PresetCategory } from "@/contracts/analysis";
 import { countdown, type BrowseCard } from "@/contracts/browse";
 import { tileSizes } from "./home-tiles";
@@ -48,15 +48,21 @@ export function HomeBoard({ tiles, thumbnails, now, onOpen, onCategory, onReview
   tiles: Tile[]; thumbnails: Record<string, string>; now: Date;
   onOpen: (id: string) => void; onCategory: (id: string) => void; onReview: () => void;
 }) {
+  const [wordy, setWordy] = useState<string[]>([]);
   const position = (screen: "phone" | "desktop") =>
     layOutTiles(tiles.map(({ id, size }) => ({ id, ...(tileSizes[size] ?? tileSizes.other)[screen] })), screen === "phone" ? 2 : 4);
   const phone = position("phone");
   const desktop = position("desktop");
   const area = ({ column, row, width, height }: TilePosition) => `${row + 1} / ${column + 1} / span ${height} / span ${width}`;
 
-  const photo = (card: LibraryCard) => (
-    <ScreenshotThumbnail url={thumbnails[card.imageId ?? ""]} title="" category={card.preset} hasSource={card.imageId !== null} />
-  );
+  // A screenshot of plain text says nothing at this size, so its title takes the place of the picture.
+  const photo = (card: LibraryCard) => wordy.includes(card.id)
+    ? <span className="word-card"><span className="word-title">{card.title}</span><span className="word-summary">{card.summary}</span></span>
+    : <ScreenshotThumbnail url={thumbnails[card.imageId ?? ""]} title="" category={card.preset} hasSource={card.imageId !== null}
+      onFocus={({ hasPhoto }) => {
+        // Products are often shown on white, which looks like a page of text.
+        if (!hasPhoto && card.preset !== "shopping") setWordy((ids) => ids.includes(card.id) ? ids : [...ids, card.id]);
+      }} />;
   const snapshot = (card: LibraryCard, className = "") => (
     <span className={`snapshot ${className}`} data-tone={categoryTone(card.preset)}><span className="snapshot-photo">{photo(card)}</span></span>
   );
@@ -91,10 +97,10 @@ export function HomeBoard({ tiles, thumbnails, now, onOpen, onCategory, onReview
     }
     if (tile.size === "shopping") {
       return <>{heading}{price && price.length <= 10
-        ? <span className="tile-price">{price}</span> : <span className="tile-note truncate">{cards[0].title}</span>}
+        ? <span className="tile-price">{price}</span> : !wordy.includes(cards[0].id) && <span className="tile-note truncate">{cards[0].title}</span>}
         <span className="tile-single">{snapshot(cards[0])}</span></>;
     }
-    return <>{heading}{tile.size === "travel" && <span className="tile-note truncate">{cards[0].title}</span>}
+    return <>{heading}{tile.size === "travel" && !wordy.includes(cards[0].id) && <span className="tile-note truncate">{cards[0].title}</span>}
       <span className="tile-photo">{photo(cards[0])}</span></>;
   }
 

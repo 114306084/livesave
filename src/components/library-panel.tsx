@@ -7,6 +7,7 @@ import { CardReader } from "./card-reader";
 import { boardCards, HomeBoard, homeTiles, type LibraryCard, type LibraryCategory } from "./home-board";
 import { Icon } from "./icon";
 import { categoryTone, ScreenshotThumbnail } from "./screenshot-thumbnail";
+import { adjust, closeOver, goTo, openOver, usePlace } from "./use-place";
 import type { BrowserSupabase } from "./workspace";
 
 type Group = LibraryCategory;
@@ -36,7 +37,7 @@ const cardPlace = (card: LibraryCard) => placeOf(card) ?? noPlace;
 const cardKind = (card: LibraryCard) => kindOf(card) ?? otherKind;
 
 export function LibraryPanel({
-  client, userId, revision, keyword = "", drafts = 0, initialCardId = null, groupsOnly = false, onClear, onReview, onImport,
+  client, userId, revision, keyword = "", drafts = 0, groupsOnly = false, onClear, onReview, onImport,
 }: {
   client: BrowserSupabase;
   userId: string;
@@ -44,25 +45,25 @@ export function LibraryPanel({
   keyword?: string;
   drafts?: number;
   groupsOnly?: boolean;
-  initialCardId?: string | null;
   onClear?: () => void;
   onReview?: () => void;
   onImport?: () => void;
 }) {
+  const { category, collection, place, kind, all, card: cardId } = usePlace();
+  const showAll = all === "1";
+  // Pages and selections belong to one list. Another filter, or the back button, starts without them.
+  const listKey = [category, collection, place, kind, all, keyword].join("|");
+  const [pageOf, setPageOf] = useState({ list: "", page: 0 });
+  const [selectingIn, setSelectingIn] = useState<string | null>(null);
+  const page = pageOf.list === listKey ? pageOf.page : 0;
+  const selecting = selectingIn === listKey;
+  const setPage = (next: number) => setPageOf({ list: listKey, page: next });
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
   const [rows, setRows] = useState<CardRow[]>([]);
   const [categories, setCategories] = useState<Group[]>([]);
   const [collections, setCollections] = useState<Group[]>([]);
   const [memberships, setMemberships] = useState<string[]>([]);
-  const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
-  const [cardId, setCardId] = useState<string | null>(initialCardId);
-  const [category, setCategory] = useState("");
-  const [collection, setCollection] = useState("");
-  const [place, setPlace] = useState("");
-  const [kind, setKind] = useState("");
-  const [showAll, setShowAll] = useState(false);
-  const [page, setPage] = useState(0);
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
@@ -212,44 +213,44 @@ export function LibraryPanel({
     });
     if (changed) {
       form.reset();
-      if (deleting && id === category) setCategory("");
-      if (deleting && id === collection) setCollection("");
     }
   }
 
   function show(next: { category?: string; collection?: string; all?: boolean }) {
-    setCategory(next.category ?? "");
-    setCollection(next.collection ?? "");
-    setShowAll(next.all ?? false);
-    setPlace("");
-    setKind("");
-    setPage(0);
+    goTo({ category: next.category, collection: next.collection, all: next.all ? "1" : "", search: keyword ? "1" : "" });
     stopSelecting();
   }
 
   function stopSelecting() {
-    setSelecting(false);
+    setSelectingIn(null);
     setSelected([]);
   }
 
   function choosePlace(next: string) {
-    setPlace(next);
-    setPage(0);
     // Keep the kind only where the new place still has one.
-    if (kind && !cards.some((card) => (!category || card.categoryId === category) && matchesPlan(card, plan) &&
-      (!next || cardPlace(card) === next) && cardKind(card) === kind)) setKind("");
+    const kept = cards.some((card) => (!category || card.categoryId === category) && matchesPlan(card, plan) &&
+      (!next || cardPlace(card) === next) && cardKind(card) === kind);
+    adjust({ place: next, kind: kept ? kind : "" });
   }
 
   function openCard(id: string) {
     if (!cardId) scrollPosition.current = window.scrollY;
     setMemberships([]);
-    setCardId(id);
+    openOver("card", id);
   }
 
-  function closeCard() {
-    setCardId(null);
-    requestAnimationFrame(() => window.scrollTo(0, scrollPosition.current));
-  }
+  const closeCard = () => closeOver("card");
+
+  useEffect(() => {
+    if (!cardId) return;
+    // On a phone the card replaces the list, so the list has to find its old position again.
+    return () => {
+      const next = new URLSearchParams(window.location.search);
+      if (!next.has("card") && !next.has("view") && window.matchMedia("(width < 64rem)").matches) {
+        requestAnimationFrame(() => window.scrollTo(0, scrollPosition.current));
+      }
+    };
+  }, [cardId]);
 
   if (groupsOnly) {
     return (
@@ -317,12 +318,12 @@ export function LibraryPanel({
               <span className="ml-auto flex gap-2">
                 {keyword && <button className="button-secondary" onClick={onClear}>清除搜尋</button>}
                 {(selecting || list.cards.length > 0) && <button className="button-secondary" aria-pressed={selecting}
-                  onClick={() => selecting ? stopSelecting() : setSelecting(true)}>{selecting ? "取消選取" : "選取"}</button>}
+                  onClick={() => selecting ? stopSelecting() : setSelectingIn(listKey)}>{selecting ? "取消選取" : "選取"}</button>}
               </span>
             </div>
             {hasPlaces && <Facets label="地點" value={place} total={list.all} options={list.places} onChange={choosePlace} />}
             {hasKinds && <Facets label="種類" value={kind} total={list.inPlace} options={list.kinds}
-              onChange={(next) => { setKind(next); setPage(0); }} />}
+              onChange={(next) => adjust({ kind: next })} />}
             {list.cards.length === 0 && <p className="mt-6">沒有符合的收藏。</p>}
             <ul className="photo-grid">
               {shown.map((card) => {
@@ -350,7 +351,7 @@ export function LibraryPanel({
               <span className="text-sm">{shownPage + 1} / {lastPage + 1}</span>
               <button className="button-secondary" disabled={shownPage === lastPage || loading} onClick={() => setPage(shownPage + 1)}>下一頁</button>
             </div>}
-            {selected.length > 0 && (
+            {selecting && selected.length > 0 && (
               <form className="floating-bar" onSubmit={(event) => {
                 event.preventDefault();
                 const choice = String(new FormData(event.currentTarget).get("category"));

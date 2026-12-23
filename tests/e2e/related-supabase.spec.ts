@@ -106,7 +106,9 @@ test("related screenshots merge with two original previews and split back into d
   await expect(library.getByText(/未刪除卡片/)).toBeVisible();
   await expect(library.getByText("已刪除卡片。")).toHaveCount(0);
 
+  // The card stays open after a reload.
   await page.reload();
+  await library.getByRole("button", { name: "關閉" }).click();
   await go(page, "確認");
   await suggestions.getByText("合併歷史與拆分").click();
   await suggestions.getByText("查看拆分前的合併版本").click();
