@@ -1,4 +1,4 @@
-import { categoryFields, optionalActionFields, type AnalysisOutput, type PresetCategory } from "./analysis";
+import { categoryFields, kindCategories, optionalActionFields, type AnalysisOutput, type PresetCategory } from "./analysis";
 
 export const reviewReasons = ["category_unclear", "identity_missing", "important_field_unclear", "conflicting_dates", "source_unverified"] as const;
 export type ReviewReason = (typeof reviewReasons)[number];
@@ -16,15 +16,15 @@ const identity: Record<PresetCategory, readonly string[]> = {
   lodging: ["property"], event: ["eventName"], shopping: ["product"], other: ["notes"],
 };
 
-const uncertain = /^(?:[?？—–-]+|n\/?a|未知|不詳|未辨識|無法辨識|不確定|待確認|未提供|無|unknown|unclear)$|(?:[?？]|可能是|疑似|無法確認|看不清)/iu;
+export const uncertain = /^(?:[?？—–-]+|n\/?a|未知|不詳|未辨識|無法辨識|不確定|待確認|未提供|無|unknown|unclear)$|(?:[?？]|可能是|疑似|無法確認|看不清)/iu;
 const genericTitle = /^(?:截圖|圖片|未命名|其他|螢幕截圖|screenshot|untitled)(?:\s*\d+)?$/iu;
 const genericVenue = /^(?:餐廳|餐館|食堂|店家|咖啡店|咖啡廳|小吃店|restaurant|caf[eé]|coffee shop)$/iu;
-const provisional = /暫定|未定|待定|待確認|尚未確定|未確定|不確定|預計|待公布|\b(?:tentative|provisional|tbd|tbc|unconfirmed|not (?:yet )?confirmed|to be (?:confirmed|announced)|subject to change)\b/iu;
+export const provisional = /暫定|未定|待定|待確認|尚未確定|未確定|不確定|預計|待公布|\b(?:tentative|provisional|tbd|tbc|unconfirmed|not (?:yet )?confirmed|to be (?:confirmed|announced)|subject to change)\b/iu;
 const phonePrice = /請洽|電洽|致電|詢價|電話|\b(?:call|contact|phone|tel)\b|^\s*(?:\+\d{1,3}[\s-]+|0\d)[\d()\s-]{6,}\s*$|^0\d{3,}$|^\d{3}[- ]\d{3}[- ]\d{4}$/iu;
 const months = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
 const monthName = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/iu;
 
-function validCalendarDate(year: number, month: number, day: number) {
+export function validCalendarDate(year: number, month: number, day: number) {
   if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   return day <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
@@ -163,7 +163,8 @@ export function editableFields(category: PresetCategory | null | undefined, save
     .filter((key) => [saved[key], current[key]].every((value) => value == null || typeof value === "string"));
   if (!category) return { fields: known, leftover: [] };
   const optional: readonly string[] = (optionalActionFields as Partial<Record<PresetCategory, readonly string[]>>)[category] ?? [];
-  const fields: string[] = [...categoryFields[category], ...optional.filter((key) => known.includes(key))];
+  const fields: string[] = [...categoryFields[category], ...optional.filter((key) => known.includes(key)),
+    ...(kindCategories.some((key) => key === category) ? ["kind"] : [])];
   return {
     fields,
     leftover: known.filter((key) => !fields.includes(key) && (hasText(saved[key]) || hasText(current[key]))),

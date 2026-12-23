@@ -10,7 +10,7 @@ export const fieldLabels: Record<string, string> = {
   property: "住宿名稱", checkInText: "入住日期", checkOutText: "退房日期",
   officialUrl: "網站原始網址", bookingUrl: "訂房原始網址", startDateTime: "活動開始（含時差）", endDateTime: "活動結束（含時差）",
   eventName: "活動名稱", organizer: "主辦方", deadlineText: "截止日期",
-  extraInfo: "補充資訊", product: "商品", brand: "品牌", seller: "賣家",
+  extraInfo: "補充資訊", kind: "種類", product: "商品", brand: "品牌", seller: "賣家",
 };
 
 export type CardState = "draft" | "confirmed";
@@ -54,23 +54,25 @@ export async function loadReview(client: BrowserSupabase, id: string, state: Car
 const detailsId = "card-details";
 
 export function scrollToDetails() {
-  document.getElementById(detailsId)?.scrollIntoView({ block: "start" });
+  const details = document.getElementById(detailsId);
+  // Beside the list, the card is already in view.
+  if (details && getComputedStyle(details).position !== "sticky") details.scrollIntoView({ block: "start" });
 }
 
 export function returnToCard(elementId: string) {
   requestAnimationFrame(() => document.getElementById(elementId)?.scrollIntoView({ block: "center" }));
 }
 
-/** Holds the opened card above its list, so it stays mounted while the list reloads. */
+/** Holds the opened card outside its list, so it stays mounted while the list reloads. */
 export function CardDetails({ label, closeLabel, onClose, children }: {
   label: string; closeLabel: string; onClose: () => void; children: ReactNode;
 }) {
   const section = useRef<HTMLElement>(null);
   useEffect(() => { section.current?.focus({ preventScroll: true }); }, []);
   return (
-    <section ref={section} id={detailsId} tabIndex={-1} aria-label={label} className="mt-3 scroll-mt-2 rounded-xl border border-stone-200 p-3">
+    <section ref={section} id={detailsId} tabIndex={-1} aria-label={label} className="card-details">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-semibold">{label}</h3>
+        <h3 className="text-sm text-[var(--muted)]">{label}</h3>
         <button type="button" className="button-secondary" onClick={onClose}>{closeLabel}</button>
       </div>
       {children}
@@ -135,6 +137,7 @@ export function DraftEditor({
       <label className="grid gap-1 text-sm font-medium" key={key}>
         {fieldLabels[key] ?? key}
         <textarea className="input" name={`field:${key}`} rows={typeof value === "string" && (value.length > 60 || value.includes("\n")) ? 8 : 1} value={typeof value === "string" ? value : ""}
+          placeholder={key === "kind" ? "例如：咖啡廳、拉麵。留空會依內容判斷" : undefined}
           onChange={(event) => setValues((previous) => ({ ...previous, [key]: event.target.value }))} />
       </label>
     );
@@ -189,21 +192,21 @@ export function DraftEditor({
   }
 
   return (
-    <div className="mt-3 grid gap-4 md:grid-cols-2">
+    <div className="mt-3 grid gap-4 @2xl:grid-cols-2">
       <div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold">來源圖片</h3>
           <button className="button-secondary" onClick={() => setRefresh((current) => current + 1)}>重新載入圖片</button>
         </div>
-        <div className="grid max-h-[45vh] content-start gap-3 overflow-auto rounded-lg md:max-h-[75vh]" role="group" aria-label="可捲動的來源圖片" tabIndex={0}>
-          {review.previews.length === 0 && <p className="text-sm text-stone-600">沒有可顯示的原圖。</p>}
+        <div className="grid max-h-[45vh] content-start gap-3 overflow-auto rounded-lg @2xl:max-h-[75vh]" role="group" aria-label="可捲動的來源圖片" tabIndex={0}>
+          {review.previews.length === 0 && <p className="text-sm text-[var(--muted)]">沒有可顯示的原圖。</p>}
           {review.previews.map(({ id: imageId, url }, index) => url ? (
             <Image
-              className="h-auto w-full rounded-lg border border-stone-200 object-contain"
+              className="h-auto w-full rounded-lg border border-[var(--line)] object-contain"
               key={imageId} src={url} alt={`來源截圖 ${index + 1}`}
               width={520} height={520} unoptimized referrerPolicy="no-referrer"
             />
-          ) : <p key={imageId} className="text-sm text-stone-600">無法預覽第 {index + 1} 張來源圖片。</p>)}
+          ) : <p key={imageId} className="text-sm text-[var(--muted)]">無法預覽第 {index + 1} 張來源圖片。</p>)}
         </div>
         {review.original != null && <details className="mt-2 text-sm">
           <summary className="cursor-pointer">原始 AI 擷取</summary>
@@ -226,7 +229,7 @@ export function DraftEditor({
           <textarea className="input" name="summary" rows={3} defaultValue={review.draft.summary} />
         </label>
         {shown.fields.map(fieldInput)}
-        {shown.leftover.length > 0 && <fieldset className="grid gap-3 rounded-lg border border-stone-200 p-3">
+        {shown.leftover.length > 0 && <fieldset className="grid gap-3 rounded-lg border border-[var(--line)] p-3">
           <legend className="px-1 text-sm">原類別留下的內容</legend>
           {shown.leftover.map(fieldInput)}
         </fieldset>}

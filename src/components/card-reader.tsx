@@ -78,28 +78,28 @@ export function CardReader({ client, id, state = "confirmed", onChanged, onDisca
   const warning = doubts.join("、") || (preset === "event" ? "活動請對照原圖確認日期" : "請對照原圖確認內容");
 
   return (<>
-    <div className="mt-2 grid gap-4 md:grid-cols-2">
+    <div className="mt-2 grid gap-4 @2xl:grid-cols-2">
+      <div className="source-photos" role="group" aria-label="可捲動的來源圖片" tabIndex={0}>
+        {previews.length === 0 && <p className="text-sm text-[var(--muted)]">沒有可顯示的原圖。</p>}
+        {previews.map(({ id: imageId, url }, index) => url
+          ? <a key={imageId} href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+            <Image src={url} alt={`來源截圖 ${index + 1}`} width={520} height={520} unoptimized referrerPolicy="no-referrer" className="h-auto w-full" /></a>
+          : <p key={imageId} className="text-sm text-[var(--muted)]">無法預覽第 {index + 1} 張來源圖片。</p>)}
+      </div>
       <div className="grid min-w-0 content-start gap-3">
         <div>
-          <p className="text-xs text-[var(--muted)]">{category?.name}{isUnverified(draft) && " · 未核對"}</p>
-          <h4 className="text-lg font-semibold break-words">{draft.title}</h4>
+          <p className="text-sm text-[var(--muted)]">{category?.name}{isUnverified(draft) && " · 未核對"}</p>
+          <h4 className="text-2xl font-black break-words">{draft.title}</h4>
         </div>
-        {state === "draft" && <p className="rounded-lg paper-summary px-3 py-2 text-sm">{warning}</p>}
-        {state === "confirmed" && <SmartActions card={{ id, fields: draft.extracted_fields, category: preset, imageIds: previews.map((image) => image.id) }} />}
-        {draft.summary && <p className="text-sm break-words whitespace-pre-wrap">{draft.summary}</p>}
-        {details.length > 0 && <dl className="grid gap-2 text-sm">
-          {details.map(([key, value]) => <div key={key}>
-            <dt className="text-xs text-[var(--muted)]">{fieldLabels[key] ?? key}</dt>
-            <dd className="break-words whitespace-pre-wrap">{value}</dd>
+        {state === "draft" && <p className="rounded-2xl paper-summary px-4 py-2 text-sm">{warning}</p>}
+        {draft.summary && <p className="break-words whitespace-pre-wrap">{draft.summary}</p>}
+        {details.length > 0 && <dl className="text-sm">
+          {details.map(([key, value]) => <div key={key} className="grid grid-cols-[5rem_minmax(0,1fr)] gap-2 border-t border-[var(--line)] py-2.5">
+            <dt className="text-[var(--muted)]">{fieldLabels[key] ?? key}</dt>
+            <dd className="font-medium break-words whitespace-pre-wrap">{value}</dd>
           </div>)}
         </dl>}
-      </div>
-      <div className="grid max-h-[75vh] content-start gap-3 overflow-auto" role="group" aria-label="可捲動的來源圖片" tabIndex={0}>
-        {previews.length === 0 && <p className="text-sm text-stone-600">沒有可顯示的原圖。</p>}
-        {previews.map(({ id: imageId, url }, index) => url
-          ? <Image key={imageId} src={url} alt={`來源截圖 ${index + 1}`} width={520} height={520} unoptimized referrerPolicy="no-referrer"
-            className="h-auto w-full rounded-lg border border-stone-200 object-contain" />
-          : <p key={imageId} className="text-sm text-stone-600">無法預覽第 {index + 1} 張來源圖片。</p>)}
+        {state === "confirmed" && <SmartActions card={{ id, fields: draft.extracted_fields, category: preset, imageIds: previews.map((image) => image.id) }} />}
       </div>
     </div>
     {failure && <p role="alert" className="mt-3 text-sm text-red-800">{failure}</p>}

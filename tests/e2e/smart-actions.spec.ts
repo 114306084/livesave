@@ -34,7 +34,15 @@ test("shows safe mobile links and exports a user-confirmed calendar event", asyn
   await page.getByLabel("密碼").fill(password);
   await page.getByRole("button", { name: "登入", exact: true }).click();
   const library = page.getByRole("region", { name: "收藏庫" });
-  const link = library.getByRole("listitem").filter({ hasText: "同名咖啡店" }).getByRole("link", { name: "在 Google Maps 搜尋" });
+  await library.getByRole("button", { name: /看全部 5 張/ }).click();
+  const card = library.getByRole("region", { name: "收藏內容" });
+  async function open(title: string) {
+    if (await card.isVisible()) await card.getByRole("button", { name: "關閉" }).click();
+    await library.getByRole("listitem").filter({ hasText: title }).getByRole("button").click();
+    await expect(card.getByRole("heading", { name: title })).toBeVisible();
+  }
+  await open("同名咖啡店");
+  const link = card.getByRole("link", { name: "在 Google Maps 搜尋" });
   const href = new URL((await link.getAttribute("href"))!);
   expect(href.host).toBe("www.google.com");
   expect(href.searchParams.get("query")).toBe("同名咖啡 & 茶 台北市中山路12號");
@@ -45,17 +53,19 @@ test("shows safe mobile links and exports a user-confirmed calendar event", asyn
   expect(new URL(popup.url()).searchParams.get("query")).toBe(href.searchParams.get("query"));
   await popup.close();
 
-  await expect(library.getByRole("link", { name: "擷取的 Agoda 訂房連結" })).toBeVisible();
-  const nearby = library.getByRole("listitem").filter({ hasText: "牛排約會餐廳" });
-  await expect(nearby.getByRole("link", { name: "在 Google Maps 搜尋（請核對地點）" })).toHaveAttribute("href", /query=benjamin\+butter\+/);
-  await expect(nearby.getByRole("link", { name: "搜尋菜單與訂位" })).toBeVisible();
-  await expect(library.getByRole("link", { name: "在蝦皮搜尋" })).toHaveAttribute("href", /^https:\/\/shopee\.tw\/search\?keyword=TOPSON/);
-  await library.getByRole("button", { name: /曙光旅館/ }).click();
-  await expect(library.getByRole("link", { name: /前往 stay/ })).toHaveCount(0);
-  await library.getByRole("button", { name: /查看擷取網址/ }).click();
-  await expect(library.getByRole("link", { name: /前往 stay/ })).toHaveAttribute("rel", "noopener noreferrer");
+  await open("牛排約會餐廳");
+  await expect(card.getByRole("link", { name: "在 Google Maps 搜尋（請核對地點）" })).toHaveAttribute("href", /query=benjamin\+butter\+/);
+  await expect(card.getByRole("link", { name: "搜尋菜單與訂位" })).toBeVisible();
+  await open("兒童相機");
+  await expect(card.getByRole("link", { name: "在蝦皮搜尋" })).toHaveAttribute("href", /^https:\/\/shopee\.tw\/search\?keyword=TOPSON/);
+  await open("曙光旅館");
+  await expect(card.getByRole("link", { name: "擷取的 Agoda 訂房連結" })).toBeVisible();
+  await expect(card.getByRole("link", { name: /前往 stay/ })).toHaveCount(0);
+  await card.getByRole("button", { name: /查看擷取網址/ }).click();
+  await expect(card.getByRole("link", { name: /前往 stay/ })).toHaveAttribute("rel", "noopener noreferrer");
 
-  await library.getByRole("listitem").getByRole("button", { name: "確認活動日期" }).click();
+  await open("公開競賽");
+  await card.getByRole("button", { name: "確認活動日期" }).click();
   await expect(library.getByRole("link", { name: "預填 Google Calendar" })).toHaveCount(0);
   await library.getByLabel("開始日期").fill("2026-11-30");
   await library.getByLabel("開始時間").fill("09:00");

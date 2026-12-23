@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
+import { go, openSetting } from "./navigation";
 
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 
@@ -49,8 +50,7 @@ test("related screenshots merge with two original previews and split back into d
   await page.getByLabel("電子郵件").fill(email);
   await page.getByLabel("密碼").fill(password);
   await page.getByRole("button", { name: "登入", exact: true }).click();
-  const nav = page.getByRole("navigation", { name: "工作區" });
-  await nav.getByRole("button", { name: "待處理", exact: true }).click();
+  await go(page, "確認");
   const suggestions = page.getByRole("region", { name: "相關截圖建議" });
   await suggestions.getByRole("button", { name: "接受合併" }).click();
   await suggestions.getByText("合併歷史與拆分").click();
@@ -58,7 +58,7 @@ test("related screenshots merge with two original previews and split back into d
   await expect(suggestions.getByText("price · 待確認")).toBeVisible();
   await expect(suggestions.getByText(/｜100/)).toBeVisible();
   await expect(suggestions.getByText(/｜150/)).toBeVisible();
-  const review = page.getByRole("region", { name: "待審草稿" });
+  const review = page.getByRole("region", { name: "等你確認" });
   await expect(review.getByRole("img", { name: /來源截圖/ })).toHaveCount(2);
   await review.getByRole("button", { name: "編輯", exact: true }).click();
   await expect(review.getByLabel("價格")).toHaveValue("");
@@ -66,17 +66,18 @@ test("related screenshots merge with two original previews and split back into d
   await review.getByLabel("價格").fill("125");
   await review.getByRole("button", { name: "確認並收藏" }).click();
   const library = page.getByRole("region", { name: "收藏庫" });
-  await nav.getByRole("button", { name: "分類", exact: true }).click();
+  await openSetting(page, "管理分類與集合");
   const groups = page.getByRole("region", { name: "分類與收藏集合" });
   await groups.getByLabel("收藏集合名稱").fill("合併後新增集合");
   await groups.getByRole("button", { name: "儲存收藏集合" }).click();
   await expect(groups.getByRole("status")).toHaveText("已儲存。");
-  await nav.getByRole("button", { name: "收藏庫", exact: true }).click();
+  await go(page, "今天");
   await library.getByRole("button", { name: /合併後的修訂/ }).click();
   await library.getByRole("checkbox", { name: "合併後新增集合" }).click();
   await expect(library.getByText("已更新集合。")).toBeVisible();
+  await library.getByRole("button", { name: "關閉" }).click();
 
-  await nav.getByRole("button", { name: "待處理", exact: true }).click();
+  await go(page, "確認");
   await suggestions.getByText("合併歷史與拆分").click();
   page.once("dialog", (dialog) => void dialog.accept());
   await suggestions.getByRole("button", { name: "拆分並恢復原卡片" }).click();
@@ -86,7 +87,8 @@ test("related screenshots merge with two original previews and split back into d
   await expect(suggestions.getByText("125", { exact: true })).toBeVisible();
   await expect(suggestions.getByText("拆分前集合｜合併後新增集合")).toBeVisible();
   await expect(suggestions.getByText("來源原圖共 2 張")).toBeVisible();
-  await nav.getByRole("button", { name: "收藏庫", exact: true }).click();
+  await go(page, "今天");
+  await library.getByRole("button", { name: "看全部 2 張" }).click();
   await expect(library.getByRole("button", { name: /咖啡截圖 1/ })).toBeVisible();
   await expect(library.getByRole("button", { name: /咖啡截圖 2/ })).toBeVisible();
 
@@ -105,7 +107,7 @@ test("related screenshots merge with two original previews and split back into d
   await expect(library.getByText("已刪除卡片。")).toHaveCount(0);
 
   await page.reload();
-  await nav.getByRole("button", { name: "待處理", exact: true }).click();
+  await go(page, "確認");
   await suggestions.getByText("合併歷史與拆分").click();
   await suggestions.getByText("查看拆分前的合併版本").click();
   await expect(suggestions.getByText("拆分前集合｜合併後新增集合")).toBeVisible();

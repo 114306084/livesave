@@ -2,7 +2,7 @@ import Workspace from "@/components/workspace";
 
 export default function Home() {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-3 sm:px-8 sm:py-6">
+    <main className="mx-auto max-w-[84rem] px-4 pt-3 pb-32 sm:px-8 sm:pt-5 lg:pb-10">
       <Workspace />
     </main>
   );

@@ -43,6 +43,8 @@ export function FailedAnalysis({ client }: { client: BrowserSupabase }) {
     }
   }
 
+  if (!items?.length && !error && !notice) return null;
+
   return (
     <section className="panel" aria-labelledby="failures-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -50,16 +52,14 @@ export function FailedAnalysis({ client }: { client: BrowserSupabase }) {
         <button className="button-secondary" onClick={() => { setError(""); setRevision((value) => value + 1); }}>重新整理失敗項目</button>
       </div>
       {error && <p role="alert" className="mt-2 text-red-800">{error}</p>}
-      {notice && <p role="status" className="mt-2 text-teal-800">{notice}</p>}
-      {!items && !error && <p role="status" className="mt-2">正在載入失敗項目…</p>}
-      {items?.length === 0 && <p className="mt-2 text-sm text-stone-600">沒有需要重試的截圖。</p>}
-      <ul className="divide-y divide-stone-200">
+      {notice && <p role="status" className="mt-2 paper-feedback">{notice}</p>}
+      <ul className="divide-y divide-[var(--line)]">
         {items?.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
             <span>批次 {item.batch_id.slice(0, 8)} · 第 {item.item_index + 1} 張 · {errorLabels[item.error_code]}</span>
             {item.image_id
               ? <button className="button-secondary" disabled={busy} onClick={() => void retry(item)}>重試分析</button>
-              : <span className="text-stone-600">請重新匯入原圖</span>}
+              : <span className="text-[var(--muted)]">請重新匯入原圖</span>}
           </li>
         ))}
       </ul>

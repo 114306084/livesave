@@ -2,6 +2,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { presetCategories } from "@/contracts/analysis";
 import type { ChosenCategory } from "@/contracts/imports";
+import { categoryTone } from "./screenshot-thumbnail";
 import { categoryNames } from "@/contracts/organization";
 import type { BrowserSupabase } from "./workspace";
 
@@ -128,7 +129,7 @@ export function SortDeck({ client, userId, photos, skipped, onDone }: {
   return (
     <section ref={section} tabIndex={-1} onKeyDown={onKeyDown} aria-labelledby="sort-heading" className="panel outline-none">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="sort-heading" className="text-lg font-semibold">
+        <h2 id="sort-heading" className="text-xl font-black">
           {photo ? <>挑照片 <span role="status">{position + 1} / {photos.length}</span></> : "挑完了"}
         </h2>
         <div className="flex gap-2">
@@ -166,7 +167,7 @@ export function SortDeck({ client, userId, photos, skipped, onDone }: {
           <p id="sort-categories" className="text-sm text-[var(--muted)]">或直接留下並分到</p>
           <div className="mt-1 flex flex-wrap gap-2">
             {[...presetCategories.map((id) => ({ id, name: categoryNames[id] })), ...custom].map(({ id, name }) =>
-              <button key={id} className="category-chip min-h-11 max-w-full cursor-pointer truncate px-3 text-sm" disabled={saving}
+              <button key={id} className="category-chip max-w-full truncate" data-tone={categoryTone(id)} disabled={saving}
                 onClick={() => decide(true, id)}>{name}</button>)}
             {!naming && <button className="button-secondary" onClick={() => setNaming(true)}>＋ 新增類別</button>}
           </div>

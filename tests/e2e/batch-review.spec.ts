@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
 import fixtures from "../fixtures/release-lifestyle.json";
 import { screenshotMarkup } from "../fixtures/release-lifestyle.mjs";
+import { go } from "./navigation";
 
 test.skip(process.env.LIVESAVE_VERIFY_LOCAL_SUPABASE !== "1", "Requires disposable local Supabase");
 
@@ -46,8 +47,8 @@ for (const width of [390, 1440]) {
     await page.getByLabel("電子郵件").fill(email);
     await page.getByLabel("密碼").fill(password);
     await page.getByRole("button", { name: "登入", exact: true }).click();
-    await page.getByRole("button", { name: "待處理", exact: true }).click();
-    const review = page.getByRole("region", { name: "待審草稿" });
+    await go(page, "確認");
+    const review = page.getByRole("region", { name: "等你確認" });
     await expect(review.getByRole("checkbox", { name: /^選取草稿/ })).toHaveCount(30);
     const start = performance.now();
     await review.getByRole("button", { name: "選取本頁" }).click();
@@ -107,8 +108,8 @@ test("finds drafts past 100 and reloads a stale preview without confirming any c
   await page.getByLabel("電子郵件").fill(email);
   await page.getByLabel("密碼").fill(password);
   await page.getByRole("button", { name: "登入", exact: true }).click();
-  await page.getByRole("button", { name: "待處理", exact: true }).click();
-  const review = page.getByRole("region", { name: "待審草稿" });
+  await go(page, "確認");
+  const review = page.getByRole("region", { name: "等你確認" });
   await expect(review.getByRole("checkbox", { name: /^選取草稿/ })).toHaveCount(50);
   await review.getByRole("button", { name: "下一頁" }).click();
   await expect(review.getByText("第 2 頁")).toBeVisible();

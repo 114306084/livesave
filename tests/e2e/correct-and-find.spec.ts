@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import sharp from "sharp";
 import { categoryFields, type PresetCategory } from "../../src/contracts/analysis";
 import { categoryNames } from "../../src/contracts/organization";
+import { go } from "./navigation";
 
 test.use({ viewport: { width: 390, height: 844 } });
 test.skip(process.env.LIVESAVE_VERIFY_LOCAL_SUPABASE !== "1", "Requires disposable local Supabase");
@@ -40,8 +41,8 @@ test("corrects a misfiled draft in view, moves to the next one and finds it agai
   await page.getByLabel("電子郵件").fill(email);
   await page.getByLabel("密碼").fill(password);
   await page.getByRole("button", { name: "登入", exact: true }).click();
-  await page.getByRole("button", { name: "待處理", exact: true }).click();
-  const review = page.getByRole("region", { name: "待審草稿" });
+  await go(page, "確認");
+  const review = page.getByRole("region", { name: "等你確認" });
   await review.getByRole("button", { name: /^草稿 20/ }).click();
   const editor = page.getByRole("region", { name: "核對草稿" });
   await expect(editor.getByRole("img", { name: "來源截圖 1" })).toBeInViewport();
@@ -105,24 +106,38 @@ test("corrects a misfiled draft in view, moves to the next one and finds it agai
   expect((await db.storage.from("screenshots").download(`${user_id}/${imageId}`)).error).toBeNull();
   const saved = await db.from("cards").select("state,extracted_fields").eq("id", cards[20].id).single();
   expect(saved.data).toEqual({ state: "confirmed", extracted_fields: {
-    notes: "貼文 20", venue: "小日子咖啡", address: "臺北市大安區示範路1號", dish: null, price: null, url: null, extraInfo: null,
+    notes: "貼文 20", venue: "小日子咖啡", address: "臺北市大安區示範路1號", dish: null, price: null, url: null, extraInfo: null, kind: null,
   } });
 
-  await page.getByRole("button", { name: "收藏庫", exact: true }).click();
+  await go(page, "今天");
   const library = page.getByRole("region", { name: "收藏庫" });
   const match = library.getByRole("button", { name: /草稿 20/ });
-  await library.getByLabel("搜尋收藏").fill("price");
+  await page.getByLabel("搜尋收藏").fill("price");
   await expect(library.getByText("沒有符合的收藏。")).toBeVisible();
   for (const keyword of ["台北 咖啡", "咖啡 臺北"]) {
-    await library.getByLabel("搜尋收藏").fill(keyword);
+    await page.getByLabel("搜尋收藏").fill(keyword);
     await expect(match).toBeVisible();
   }
   await match.click();
   await expect(library.getByRole("region", { name: "收藏內容" }).getByRole("heading", { name: "草稿 20" })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await library.getByRole("button", { name: "關閉" }).click();
 
-  await page.getByRole("button", { name: "匯入", exact: true }).click();
-  const imports = page.getByRole("region", { name: "匯入截圖" });
+  // A place and a kind narrow the list together, and cards without a place stay reachable.
+  const places = library.getByRole("group", { name: "地點" });
+  await page.getByLabel("搜尋收藏").fill("臺北的咖啡廳");
+  await expect(match).toBeVisible();
+  await page.getByLabel("搜尋收藏").fill("台南的美食");
+  await expect(library.getByText("沒有符合的收藏。")).toBeVisible();
+  await page.getByLabel("搜尋收藏").fill("");
+  await library.getByRole("group", { name: "類別篩選" }).getByRole("button", { name: "美食" }).click();
+  await places.getByRole("button", { name: "台北 1" }).click();
+  await library.getByRole("group", { name: "種類" }).getByRole("button", { name: "咖啡廳 1" }).click();
+  await expect(library.getByRole("heading", { name: "台北的咖啡廳" })).toBeVisible();
+  await expect(match).toBeVisible();
+
+  await go(page, "加截圖");
+  const imports = page.getByRole("region", { name: "加截圖" });
   const files = await Promise.all(Array.from({ length: 9 }, async (_, index) => ({
     name: `ok-${index}.png`, mimeType: "image/png",
     buffer: await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: index, g: 9, b: 200 } } }).png().toBuffer(),

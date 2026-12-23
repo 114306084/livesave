@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { isAnalysisOutput } from "../../src/contracts/analysis";
 import { organizationReasons } from "../../src/contracts/organization";
 import { importAll } from "./sort-deck";
+import { go, openSetting } from "./navigation";
 
 const legacyUrl = process.env.LIVESAVE_UPGRADE_LEGACY_URL;
 test.skip(!legacyUrl, "Requires a disposable pre-Sprint 5 Supabase and a legacy app build");
@@ -40,11 +41,11 @@ test("in-place upgrade and application-only recovery preserve old and new cards"
     await target.getByLabel("電子郵件").fill(email);
     await target.getByLabel("密碼").fill(password);
     await target.getByRole("button", { name: "登入", exact: true }).click();
-    await expect(target.getByRole("button", { name: "登出" })).toBeVisible();
+    await expect(target.getByRole("button", { name: url === "/" ? "設定" : "登出" })).toBeVisible();
   }
 
   async function uploadAndComplete(rgb: number, title: string, upgraded: boolean) {
-    if (upgraded) await page.getByRole("button", { name: "匯入", exact: true }).click();
+    if (upgraded) await go(page, "加截圖");
     const image = await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: rgb, g: 10, b: 20 } } }).png().toBuffer();
     const sealed = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/seal"));
     const file = { name: "synthetic.png", mimeType: "image/png", buffer: image };
@@ -92,7 +93,7 @@ notify pgrst, 'reload schema';
   await page.getByRole("button", { name: "登出" }).click();
   await signIn(page, "/");
   const automatic = await uploadAndComplete(12, "升級後自動收藏", true);
-  await page.getByRole("button", { name: "登出" }).click();
+  await openSetting(page, "登出");
   await signIn(page, legacy.href);
   const library = page.getByRole("region", { name: "收藏庫" });
   await library.getByRole("button", { name: /升級後自動收藏/ }).click();

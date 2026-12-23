@@ -2,8 +2,9 @@
 
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { FailedAnalysis } from "./failed-analysis";
+import { Icon } from "./icon";
 import { ImportPanel } from "./import-panel";
 import { RelatedPanel } from "./related-panel";
 import { LibraryPanel } from "./library-panel";
@@ -11,13 +12,12 @@ import { ReviewPanel } from "./review-panel";
 
 export type BrowserSupabase = SupabaseClient;
 
-function Header({ children }: { children?: ReactNode }) {
+function Brand() {
   return (
-    <header className="mb-3 flex items-center gap-3 sm:mb-5">
-      <span className="brand-mark" aria-hidden="true">♡</span>
-      <h1 className="mr-auto text-2xl font-bold tracking-tight sm:text-3xl">LiveSave</h1>
-      {children}
-    </header>
+    <div className="brand">
+      <span className="brand-mark" aria-hidden="true"><Icon name="heart" size={22} /></span>
+      <h1>LiveSave</h1>
+    </div>
   );
 }
 
@@ -76,15 +76,15 @@ export default function Workspace() {
   }
 
   if (!url || !key) {
-    return <><Header /><p className="text-stone-600">請設定 Supabase URL 與公開金鑰以啟用登入。</p></>;
+    return <><Brand /><p className="text-[var(--muted)]">請設定 Supabase URL 與公開金鑰以啟用登入。</p></>;
   }
 
-  if (!ready || !client) return <><Header /><p role="status">正在確認登入狀態…</p></>;
+  if (!ready || !client) return <><Brand /><p role="status">正在確認登入狀態…</p></>;
 
   if (!user) {
     return (
-      <><Header /><section className="panel mx-auto mt-8 max-w-md">
-        <h2 className="text-xl font-semibold">登入</h2>
+      <><Brand /><section className="panel mx-auto mt-8 max-w-md">
+        <h2 className="text-xl font-black">登入</h2>
         <form className="mt-4 grid gap-4" onSubmit={signIn}>
           <label className="grid gap-1 text-sm font-medium">
             電子郵件
@@ -104,54 +104,84 @@ export default function Workspace() {
   }
 
   return (
-    <div key={user.id}>
-      <Header>
-        <span className="hidden max-w-xs truncate text-xs text-[var(--muted)] sm:block">{user.email}</span>
-        <button className="button-secondary" onClick={signOut} disabled={authPending}>登出</button>
-      </Header>
-      {authError && <p role="alert" className="mb-3 text-sm text-red-800">{authError}</p>}
-      <SignedInWorkspace client={client} userId={user.id} />
-    </div>
+    <SignedInWorkspace key={user.id} client={client} user={user} signOut={signOut} signingOut={authPending} authError={authError} />
   );
 }
 
-function SignedInWorkspace({ client, userId }: { client: BrowserSupabase; userId: string }) {
+type View = "library" | "inbox" | "imports" | "groups";
+
+function SignedInWorkspace({ client, user, signOut, signingOut, authError }: {
+  client: BrowserSupabase; user: User; signOut: () => void; signingOut: boolean; authError: string;
+}) {
   const [openedCardId, setOpenedCardId] = useState<string | null>(null);
   const [draftId, setDraftId] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState(0);
+  const [keyword, setKeyword] = useState("");
   const [libraryRevision, setLibraryRevision] = useState(0);
-  const [view, setView] = useState<"library" | "inbox" | "imports" | "groups">("library");
+  const [visit, setVisit] = useState(0);
+  const [view, setView] = useState<View>("library");
   const refresh = useCallback(() => setLibraryRevision((current) => current + 1), []);
-  const tabs = [
-    ["library", "收藏庫", "♡"], ["inbox", "待處理", "✦"], ["imports", "匯入", "＋"], ["groups", "分類", "◈"],
-  ] as const;
 
-  return (
-    <div className="grid min-w-0 gap-3 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-5">
-      <nav aria-label="工作區" className="workspace-nav grid grid-cols-4 gap-1 self-start md:grid-cols-1">
-        {tabs.map(([key, label, icon]) => (
-          <button key={key} aria-current={view === key ? "page" : undefined}
-            className="workspace-tab"
-            onClick={() => { setOpenedCardId(null); setView(key); }}><span className="mr-1 hidden sm:inline md:mr-2" aria-hidden="true">{icon}</span>{label}</button>
-        ))}
+  useEffect(() => {
+    const abort = new AbortController();
+    // The badge is a hint, so a failed count simply leaves the last one.
+    void client.from("cards").select("id", { count: "exact", head: true }).eq("state", "draft")
+      .is("merged_into_id", null).eq("merged_archive", false).abortSignal(abort.signal)
+      .then(({ count }) => { if (!abort.signal.aborted && count !== null) setDrafts(count); });
+    return () => abort.abort();
+  }, [client, libraryRevision]);
+
+  function go(next: View) {
+    setOpenedCardId(null);
+    setKeyword("");
+    // Going back to the front page starts it afresh, without the filters of the last visit.
+    setVisit((current) => current + 1);
+    setView(next);
+    window.scrollTo(0, 0);
+  }
+
+  return (<>
+    <header className="app-header" data-view={view}>
+      <Brand />
+      <label className="search">
+        <Icon name="search" />
+        <input type="search" aria-label="搜尋收藏" placeholder="搜尋店名、地址、內容" value={keyword} onChange={(event) => {
+          setKeyword(event.target.value);
+          if (view !== "library") { setOpenedCardId(null); setView("library"); }
+        }} />
+      </label>
+      <nav aria-label="工作區" className="workspace-nav">
+        <button className="nav-home" aria-current={view === "library" ? "page" : undefined} onClick={() => go("library")}><Icon name="lodging" />今天</button>
+        <button className="nav-add" aria-current={view === "imports" ? "page" : undefined} onClick={() => go("imports")}>
+          <span className="lg:hidden"><Icon name="plus" size={24} /></span><span className="sr-only lg:not-sr-only">加截圖</span></button>
+        <button className="nav-review" aria-current={view === "inbox" ? "page" : undefined} onClick={() => go("inbox")}>
+          <Icon name="inbox" />確認{drafts > 0 && <span className="badge">{drafts}</span>}</button>
       </nav>
-      <div className="min-w-0">
-        <div hidden={view !== "imports"}>
-          <ImportPanel client={client} userId={userId} onResults={(next) => { setOpenedCardId(null); setView(next); }} onOpenCard={(id) => { setOpenedCardId(id); setView("library"); }} onBatchChanged={refresh} onDraftsChanged={refresh} onReview={(id) => {
-            setDraftId(id);
-            setView("inbox");
-          }} />
-        </div>
-        {view === "inbox" && (
-          <div className="grid gap-4">
-            <ReviewPanel revision={libraryRevision} client={client} draftId={draftId} onReview={setDraftId} onConfirm={refresh} />
-            <RelatedPanel client={client} onChange={(id) => { setDraftId(id ?? null); refresh(); }} />
-            <FailedAnalysis client={client} />
-          </div>
-        )}
-        {(view === "library" || view === "groups") && (
-          <LibraryPanel key={openedCardId ?? view} initialCardId={openedCardId} client={client} userId={userId} revision={libraryRevision} groupsOnly={view === "groups"} />
-        )}
+      <button className="settings-button" aria-label="設定" popoverTarget="settings-menu"><Icon name="settings" /></button>
+      <div id="settings-menu" popover="auto" className="settings-menu">
+        <p className="truncate px-3 py-1 text-xs text-[var(--muted)]">{user.email}</p>
+        <button popoverTarget="settings-menu" popoverTargetAction="hide" onClick={() => go("groups")}>管理分類與集合</button>
+        <button onClick={signOut} disabled={signingOut}>登出</button>
       </div>
+    </header>
+    {authError && <p role="alert" className="mb-3 text-sm text-red-800">{authError}</p>}
+    <div hidden={view !== "imports"} className="page-narrow">
+      <ImportPanel client={client} userId={user.id} onResults={go} onOpenCard={(id) => { setOpenedCardId(id); setView("library"); }} onBatchChanged={refresh} onDraftsChanged={refresh} onReview={(id) => {
+        setDraftId(id);
+        setView("inbox");
+      }} />
     </div>
-  );
+    {view === "inbox" && (
+      <div className="grid gap-4">
+        <ReviewPanel revision={libraryRevision} client={client} draftId={draftId} onReview={setDraftId} onConfirm={refresh} />
+        <RelatedPanel client={client} onChange={(id) => { setDraftId(id ?? null); refresh(); }} />
+        <FailedAnalysis client={client} />
+      </div>
+    )}
+    {(view === "library" || view === "groups") && (
+      <LibraryPanel key={openedCardId ?? `${view}-${visit}`} initialCardId={openedCardId} client={client} userId={user.id}
+        revision={libraryRevision} groupsOnly={view === "groups"} keyword={keyword} drafts={drafts}
+        onClear={() => setKeyword("")} onReview={() => go("inbox")} onImport={() => go("imports")} />
+    )}
+  </>);
 }

@@ -201,7 +201,7 @@ export function ReviewPanel({
         setUnreadableSources([]);
         setError("");
       } catch {
-        if (!controller.signal.aborted) setError("無法取得待審草稿，請重新整理。");
+        if (!controller.signal.aborted) setError("無法取得要確認的卡片，請重新整理。");
       } finally {
         if (!controller.signal.aborted) setSourcesLoading(false);
       }
@@ -213,9 +213,9 @@ export function ReviewPanel({
   return (
     <section aria-labelledby="review-heading" className="panel">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="review-heading" tabIndex={-1} className="text-xl font-semibold">待審草稿</h2>
+        <h2 id="review-heading" tabIndex={-1} className="text-2xl font-black">等你確認</h2>
         <div className="flex flex-wrap gap-2">
-          <button className="button-secondary" onClick={reloadDrafts} disabled={confirming}>重新整理草稿</button>
+          <button className="button-secondary" onClick={reloadDrafts} disabled={confirming}>重新整理</button>
         </div>
       </div>
       {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
@@ -238,9 +238,9 @@ export function ReviewPanel({
           />
         </CardDetails>
       )}
-      {!drafts && !error && <p role="status" className="mt-3 text-sm text-stone-600">正在讀取草稿…</p>}
-      {drafts?.length === 0 && <p className="mt-3 text-sm text-stone-600">{filter ? "此類別沒有待審草稿。" : "目前沒有待審草稿。"}</p>}
-      {drafts && (
+      {!drafts && !error && <p role="status" className="mt-3 text-sm text-[var(--muted)]">正在讀取草稿…</p>}
+      {drafts?.length === 0 && <p className="mt-3 text-sm text-[var(--muted)]">{filter ? "這個類別沒有要確認的。" : "都確認完了。"}</p>}
+      {drafts && (drafts.length > 0 || filter || page > 0) && (
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <label className="grid gap-1 text-sm">待確認類別
             <select className="input" value={filter} disabled={confirming} onChange={(event) => { setFilter(event.target.value); showPage(0); }}>
@@ -281,7 +281,7 @@ export function ReviewPanel({
             const fields = reviewFields(draft, group);
             return (
             <li key={draft.id} id={`draft-${draft.id}`} className="library-card grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-2 p-3">
-              <label className="grid size-11 cursor-pointer place-items-center self-start rounded-lg hover:bg-orange-50">
+              <label className="grid size-11 cursor-pointer place-items-center self-start rounded-lg hover:bg-[var(--soft)]">
               <input
                 className="size-5" type="checkbox" aria-label={`選取草稿 ${draft.title}`}
                 checked={selected.includes(draft.id)}

@@ -75,11 +75,11 @@ export function RelatedPanel({ client, onChange }: { client: BrowserSupabase; on
 
   function renderRows(items: Suggestion[]) {
     return (
-      <ul className="mt-3 divide-y divide-stone-200">
+      <ul className="mt-3 divide-y divide-[var(--line)]">
         {items.map((row) => (
           <li key={row.id} className="grid gap-2 py-3">
             <p className="font-medium">{row.first_card_id ? titles[row.first_card_id] ?? row.source_cards[0]?.title : row.source_cards[0]?.title} ／ {row.second_card_id ? titles[row.second_card_id] ?? row.source_cards[1]?.title : row.source_cards[1]?.title}</p>
-            <p className="text-sm text-stone-600">{row.reason}</p>
+            <p className="text-sm text-[var(--muted)]">{row.reason}</p>
             {row.state === "pending" && <div className="flex flex-wrap gap-2">
               <button className="button-primary" disabled={busy} onClick={() => void resolve(row, "accept")}>接受合併</button>
               <button className="button-secondary" disabled={busy} onClick={() => void resolve(row, "reject")}>拒絕建議</button>
@@ -118,6 +118,8 @@ export function RelatedPanel({ client, onChange }: { client: BrowserSupabase; on
     );
   }
 
+  if (!rows.length && !error) return null;
+
   return (
     <section className="panel" aria-labelledby="related-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -125,10 +127,10 @@ export function RelatedPanel({ client, onChange }: { client: BrowserSupabase; on
         <button className="button-secondary" disabled={busy} onClick={() => void refresh()}>重新整理建議</button>
       </div>
       {error && <p role="alert" className="text-red-800">{error}</p>}
-      {!pending.length && !busy && !error && <p className="mt-2 text-stone-600">目前沒有相關截圖建議。</p>}
+      {!pending.length && !busy && !error && <p className="mt-2 text-[var(--muted)]">目前沒有相關截圖建議。</p>}
       {renderRows(pending)}
       {history.length > 0 && (
-        <details className="mt-4 rounded-lg border border-stone-200 p-3">
+        <details className="mt-4 rounded-lg border border-[var(--line)] p-3">
           <summary className="cursor-pointer font-medium">合併歷史與拆分</summary>
           {renderRows(history)}
         </details>

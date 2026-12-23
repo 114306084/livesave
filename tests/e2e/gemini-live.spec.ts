@@ -8,6 +8,7 @@ import { analysisOutputJsonSchema, categoryFields, isAnalysisOutput } from "../.
 import { geminiFreeModel, geminiHttpDiagnostic, geminiModelEndpoint } from "../../src/contracts/gemini";
 import { imageMimeTypes, maxImageBytes } from "../../src/contracts/imports";
 import { importAll } from "./sort-deck";
+import { go, openSetting } from "./navigation";
 
 test.skip(process.env.LIVESAVE_VERIFY_LIVE_GEMINI !== "1", "Requires explicit opt-in and a confirmed unbilled Gemini project");
 
@@ -28,7 +29,7 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel("電子郵件").fill(email);
   await page.getByLabel("密碼").fill(password);
   await page.getByRole("button", { name: "登入", exact: true }).click();
-  await expect(page.getByRole("button", { name: "登出" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "設定" })).toBeVisible();
 }
 
 test("live Gemini image and anyOf schema survive review and sign-in", async ({ page, baseURL }, testInfo) => {
@@ -100,9 +101,8 @@ test("live Gemini image and anyOf schema survive review and sign-in", async ({ p
     await page.goto("/");
     await signIn(page, email, password);
 
-    const nav = page.getByRole("navigation", { name: "工作區" });
-    await nav.getByRole("button", { name: "匯入", exact: true }).click();
-    const imports = page.getByRole("region", { name: "匯入截圖" });
+    await go(page, "加截圖");
+    const imports = page.getByRole("region", { name: "加截圖" });
     const [sealed] = await Promise.all([
       page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/seal"), { timeout: 20_000 }),
       importAll(page, { name: `acceptance.${format}`, mimeType: mime, buffer: input }),
@@ -161,7 +161,7 @@ test("live Gemini image and anyOf schema survive review and sign-in", async ({ p
     const revisedTitle = `驗收修正 ${randomUUID()}`;
     await expect(imports.getByRole("group", { name: "整理結果" })).toBeVisible();
     if (automatic) {
-      await imports.getByRole("button", { name: "看收藏庫" }).click();
+      await imports.getByRole("button", { name: "看收藏" }).click();
       await library.getByRole("button").filter({ has: page.getByText(extraction.title, { exact: true }) }).click();
       await library.getByRole("button", { name: "編輯", exact: true }).click();
       await library.getByLabel("卡片標題").fill(revisedTitle);
@@ -169,18 +169,18 @@ test("live Gemini image and anyOf schema survive review and sign-in", async ({ p
     } else {
       await imports.getByText("每張的詳細資料").click();
       await imports.getByRole("button", { name: "核對這張" }).click();
-      const review = page.getByRole("region", { name: "待審草稿" });
+      const review = page.getByRole("region", { name: "等你確認" });
       await expect(review.getByRole("img", { name: "來源截圖 1" })).toBeVisible();
       await review.getByRole("button", { name: "編輯", exact: true }).click();
       await review.getByLabel("卡片標題").fill(revisedTitle);
       await review.getByRole("button", { name: "確認並收藏" }).click();
-      await nav.getByRole("button", { name: "收藏庫", exact: true }).click();
+      await go(page, "今天");
     }
-    await library.getByLabel("搜尋收藏").fill(revisedTitle);
+    await page.getByLabel("搜尋收藏").fill(revisedTitle);
     await expect(library.getByRole("button", { name: revisedTitle, exact: false })).toBeVisible();
-    await page.getByRole("button", { name: "登出" }).click();
+    await openSetting(page, "登出");
     await signIn(page, email, password);
-    await library.getByLabel("搜尋收藏").fill(revisedTitle);
+    await page.getByLabel("搜尋收藏").fill(revisedTitle);
     await library.getByRole("button", { name: revisedTitle, exact: false }).click();
     await expect(library.getByRole("img", { name: "來源截圖 1" })).toBeVisible();
     const stored = await service.from("cards").select("state,title,archive_method").eq("origin_job_id", jobId).single();

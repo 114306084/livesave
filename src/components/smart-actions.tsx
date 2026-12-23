@@ -1,31 +1,30 @@
 import { useState, type FormEvent } from "react";
 import { calendarFile, calendarUrl, dateOnly, explicitInstant, field, smartActions, type ActionCard, type CalendarEvent } from "@/contracts/smart-actions";
 
-export function SmartActions({ card, primary = false, openDetails }: {
-  card: ActionCard; primary?: boolean; openDetails?: () => void;
-}) {
+export function SmartActions({ card }: { card: ActionCard }) {
   const [editingCalendar, setEditingCalendar] = useState(false);
   const [confirmed, setConfirmed] = useState<CalendarEvent | null>(null);
   const [showWebsite, setShowWebsite] = useState<string | null>(null);
   const actions = smartActions(card);
   if (!actions.length) return null;
-  const shown = primary ? actions.filter(({ kind }) => kind !== "website").slice(0, 2) : actions;
 
   return (
     <div className="flex flex-wrap items-start gap-2" aria-label="智慧操作">
-      {shown.map((action) => {
+      {actions.map((action, index) => {
         const key = action.kind === "calendar" ? "calendar" : action.url;
         if (action.kind !== "calendar") {
           if (action.needsConfirmation && showWebsite !== action.url) {
             return <button key={key} type="button" className="button-secondary break-all" onClick={() => setShowWebsite(action.url)}>{action.label}</button>;
           }
-          return <a key={key} className="button-secondary inline-flex items-center break-all" href={action.url}
+          return <a key={key} className={`${index ? "button-secondary" : "button-primary"} inline-flex items-center break-all`} href={action.url}
             target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
             {action.needsConfirmation ? `前往 ${new URL(action.url).hostname}（未核實）` : action.label}
           </a>;
         }
-        if (primary) return <button key={key} type="button" className="button-secondary" onClick={openDetails}>{action.label}</button>;
         const event = confirmed ?? action.event;
+        if (!event && !editingCalendar) {
+          return <button key={key} type="button" className="button-primary" onClick={() => setEditingCalendar(true)}>{action.label}</button>;
+        }
         return (
           <div className="grid w-full gap-2" key={key}>
             {event && !editingCalendar
@@ -54,14 +53,14 @@ function CalendarExports({ event, id, edit }: { event: CalendarEvent; id: string
     <>
       <p className="text-sm">活動時間：{event.allDay ? `${event.start}（全天）` : event.start.replace("T", " ").replace(/\.\d{3}Z$/, " UTC")}
         {event.end && ` ～ ${event.allDay ? event.end : event.end.replace("T", " ").replace(/\.\d{3}Z$/, " UTC")}`}</p>
-      {event.originalDate && <p className="text-sm text-stone-600">截圖原文：{event.originalDate}</p>}
-      {event.deadline && <p className="text-sm text-stone-600">報名截止：{event.deadline}</p>}
+      {event.originalDate && <p className="text-sm text-[var(--muted)]">截圖原文：{event.originalDate}</p>}
+      {event.deadline && <p className="text-sm text-[var(--muted)]">報名截止：{event.deadline}</p>}
       <div className="flex flex-wrap gap-2">
         {url && <a className="button-primary inline-flex items-center" href={url} target="_blank" rel="noopener noreferrer">預填 Google Calendar</a>}
         <button type="button" className="button-secondary" onClick={download}>下載 .ics</button>
         <button type="button" className="button-secondary" onClick={edit}>調整行事曆預覽</button>
       </div>
-      {!url && <p className="text-sm text-stone-600">Google Calendar 預填需要結束時間。</p>}
+      {!url && <p className="text-sm text-[var(--muted)]">Google Calendar 預填需要結束時間。</p>}
     </>
   );
 }
@@ -92,7 +91,7 @@ function ConfirmEvent({ card, previous, onConfirm }: { card: ActionCard; previou
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-2 rounded-lg border border-stone-200 p-3 text-sm">
+    <form onSubmit={submit} className="grid gap-2 rounded-lg border border-[var(--line)] p-3 text-sm">
       <h4 className="font-semibold">確認活動日期</h4>
       {originalDate && <p>截圖原文：{originalDate}</p>}
       {deadline && <p>報名截止：{deadline}</p>}

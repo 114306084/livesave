@@ -83,11 +83,11 @@ it("offers every field of a new category and keeps content from the old one", ()
     expect(editableFields(category, { notes: "IG 貼文" }).fields).toEqual(expect.arrayContaining([...categoryFields[category]]));
   }
   expect(editableFields("food", { notes: "IG 貼文" })).toEqual({
-    fields: ["venue", "dish", "address", "price", "url", "extraInfo"], leftover: ["notes"],
+    fields: ["venue", "dish", "address", "price", "url", "extraInfo", "kind"], leftover: ["notes"],
   });
   // Clearing leftover text while typing must not remove its input. Values typed before a switch stay visible.
   expect(editableFields("food", { notes: "IG 貼文" }, { notes: "" }).leftover).toEqual(["notes"]);
   expect(editableFields("other", { venue: null }, { venue: "小日子" })).toEqual({ fields: ["notes"], leftover: ["venue"] });
-  expect(editableFields("lodging", { bookingUrl: null, count: 2 }).fields).toEqual([...categoryFields.lodging, "bookingUrl"]);
+  expect(editableFields("lodging", { bookingUrl: null, count: 2 }).fields).toEqual([...categoryFields.lodging, "bookingUrl", "kind"]);
   expect(editableFields(null, { venue: null, notes: "x" })).toEqual({ fields: ["venue", "notes"], leftover: [] });
 });

@@ -12,6 +12,9 @@ export const categoryFields = {
 
 export type PresetCategory = keyof typeof categoryFields;
 
+/** Categories whose cards can be narrowed by kind. The kind is guessed from the text until the person writes one. */
+export const kindCategories = ["food", "travel", "lodging", "event", "shopping"] as const;
+
 export const optionalActionFields = {
   lodging: ["officialUrl", "bookingUrl"],
   event: ["startDateTime", "endDateTime"],

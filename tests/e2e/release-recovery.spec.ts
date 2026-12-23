@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
+import { go } from "./navigation";
 
 const oldApp = process.env.LIVESAVE_REHEARSAL_MAIN_URL;
 test.skip(!oldApp || process.env.LIVESAVE_VERIFY_LOCAL_SUPABASE !== "1",
@@ -39,8 +40,8 @@ test("main can read and edit a card confirmed by the newer build after migration
   }
 
   await signIn(page, "/");
-  await page.getByRole("button", { name: "待處理", exact: true }).click();
-  await page.getByRole("region", { name: "待審草稿" }).getByRole("button", { name: new RegExp(title) }).click();
+  await go(page, "確認");
+  await page.getByRole("region", { name: "等你確認" }).getByRole("button", { name: new RegExp(title) }).click();
   await page.getByRole("button", { name: "確認並收藏" }).click();
   await expect(page.getByText("已確認並收藏草稿。")).toBeVisible();
 
@@ -56,7 +57,7 @@ test("main can read and edit a card confirmed by the newer build after migration
 
   await page.reload();
   const current = page.getByRole("region", { name: "收藏庫" });
-  await current.getByLabel("搜尋收藏").fill(title);
+  await page.getByLabel("搜尋收藏").fill(title);
   await current.getByRole("button", { name: new RegExp(title) }).click();
   await expect(current.getByRole("region", { name: "收藏內容" }).getByText("回切舊版後儲存")).toBeVisible();
   const result = await service.from("cards").select("human_reviewed_at,archive_method,state,extracted_fields")

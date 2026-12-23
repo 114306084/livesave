@@ -9,6 +9,7 @@ import {
 import { categoryNames, reviewReasonLabels, type ReviewReason } from "@/contracts/organization";
 import { batchStates, itemProgressLabel, primaryBatchState, secondsPerImage } from "@/contracts/import-progress";
 import type { JobErrorCode } from "@/contracts/jobs";
+import { Icon } from "./icon";
 import { SortDeck, type DeckPhoto, type KeptPhoto } from "./sort-deck";
 import type { BrowserSupabase } from "./workspace";
 
@@ -351,7 +352,7 @@ export function ImportPanel({
   const uploading = progress?.state === "uploading";
   const remaining = (progress?.items.length ?? 0) - finishedCount;
   const waitingText = waitingForQuota ? "免費額度暫時用完，稍後會自動繼續。"
-    : `還有 ${remaining} 張，約 ${Math.ceil(remaining * secondsPerImage / 60)} 分鐘。你可以先去看收藏庫。`;
+    : `還有 ${remaining} 張，約 ${Math.ceil(remaining * secondsPerImage / 60)} 分鐘。你可以先去看收藏。`;
   const needsReselection = pending.some(({ index }) => !files[index]);
 
   function reselectPending(event: ChangeEvent<HTMLInputElement>) {
@@ -384,17 +385,18 @@ export function ImportPanel({
 
   return (
     <section aria-labelledby="import-heading" className="panel">
-      <h2 id="import-heading" className="text-xl font-semibold">匯入截圖</h2>
+      <h2 id="import-heading" className="text-2xl font-black">加截圖</h2>
       {!uploading && !busy && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <label className="button-primary inline-flex cursor-pointer items-center focus-within:outline-2 focus-within:outline-offset-2">
+          <label className="pick-photos">
+            <Icon name="plus" size={32} />
             選擇截圖
             <input id="import-files" className="sr-only" type="file" multiple accept={imageMimeTypes.join(",")} onChange={chooseFiles} />
           </label>
           {files.length > 0 && <button className="button-secondary" onClick={() => void start(files, categories)}>重新上傳 {files.length} 張</button>}
         </div>
       )}
-      <p className="mt-2 text-sm text-stone-600">選好後左滑不要、右滑留下。只有留下的會上傳，並送到 Google Gemini 整理。一次最多 {maxBatchSize} 張。</p>
+      <p className="mt-2 text-sm text-[var(--muted)]">選好後左滑不要、右滑留下。只有留下的會上傳，並送到 Google Gemini 整理。一次最多 {maxBatchSize} 張。</p>
       {fileError && <p role="alert" className="mt-3 text-sm text-red-800">{fileError}</p>}
       {skipped.length > 0 && <div role="alert" className="mt-3 text-sm text-red-800">
         <p className="font-medium">有 {skipped.length} 張無法匯入{files.length > 0 && "，其餘會繼續"}：</p>
@@ -402,7 +404,7 @@ export function ImportPanel({
           {skipped.map(({ name, reason }, index) => <li key={index} className="break-all">{name}（{reason}）</li>)}
         </ul>
       </div>}
-      {busy && <p role="status" className="mt-3 text-sm text-stone-600">正在上傳…</p>}
+      {busy && <p role="status" className="mt-3 text-sm text-[var(--muted)]">正在上傳…</p>}
       {(requestError || pollError) && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <p role="alert" className="text-sm text-red-800">{requestError || pollError}</p>
@@ -415,7 +417,7 @@ export function ImportPanel({
             <p className="text-sm font-medium">{uploading ? "上傳中" : `已整理 ${finishedCount} / ${progress.items.length} 張`}</p>
             {!uploading && <>
               <progress aria-label="已整理張數" className="mt-2 w-full" max={progress.items.length} value={finishedCount} />
-              <p role="status" className="text-sm text-stone-600">{waitingText}</p>
+              <p role="status" className="text-sm text-[var(--muted)]">{waitingText}</p>
             </>}
           </>}
           {settled && (
@@ -425,14 +427,14 @@ export function ImportPanel({
               </p>
               {duplicates > 0 && <p className="mt-1 text-sm">略過 {duplicates} 張重複截圖，沿用原本的分類</p>}
               <div className="mt-3 flex flex-wrap gap-2">
-                {(review > 0 || failed > 0) && <button className="button-primary" onClick={() => onResults("inbox")}>前往待處理</button>}
-                <button className={review > 0 || failed > 0 ? "button-secondary" : "button-primary"} onClick={() => onResults("library")}>看收藏庫</button>
+                {(review > 0 || failed > 0) && <button className="button-primary" onClick={() => onResults("inbox")}>去確認</button>}
+                <button className={review > 0 || failed > 0 ? "button-secondary" : "button-primary"} onClick={() => onResults("library")}>看收藏</button>
               </div>
             </div>
           )}
           <details open={Object.values(itemErrors).some(Boolean) || undefined} className="mt-3">
             <summary className="cursor-pointer text-sm font-medium">每張的詳細資料</summary>
-          {progress.createdAt && <p className="mt-2 text-sm text-stone-600">匯入時間 <time dateTime={progress.createdAt}>
+          {progress.createdAt && <p className="mt-2 text-sm text-[var(--muted)]">匯入時間 <time dateTime={progress.createdAt}>
             {new Intl.DateTimeFormat("zh-TW", { dateStyle: "medium", timeStyle: "short" }).format(new Date(progress.createdAt))}
           </time></p>}
           <label className="mt-2 grid gap-1 text-sm">篩選單張狀態
@@ -445,7 +447,7 @@ export function ImportPanel({
             </select>
           </label>
           {shownItems.length === 0 && <p className="mt-2 text-sm">此狀態沒有圖片。</p>}
-          <ul className="mt-2 max-h-80 divide-y divide-stone-200 overflow-auto rounded-lg border border-stone-200">
+          <ul className="mt-2 max-h-80 divide-y divide-[var(--line)] overflow-auto rounded-lg border border-[var(--line)]">
             {shownItems.map((item) => {
               const { index, state, errorCode, jobId, analysis, imageId } = item;
               const failure = errorCode ?? analysis?.errorCode;
@@ -460,11 +462,11 @@ export function ImportPanel({
                     <span className="min-w-0 break-all">{item.filename ?? filenames[index] ?? `第 ${index + 1} 張`}</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-stone-600">
+                    <span className="text-[var(--muted)]">
                       {itemProgressLabel(item)}
                     </span>
                     {analysis?.category && <span>{categoryNames[analysis.category]}</span>}
-                    {draftId && analysis?.reviewReasons?.map((reason) => <span key={reason} className="text-stone-600">{reviewReasonLabels[reason as ReviewReason] ?? reason}</span>)}
+                    {draftId && analysis?.reviewReasons?.map((reason) => <span key={reason} className="text-[var(--muted)]">{reviewReasonLabels[reason as ReviewReason] ?? reason}</span>)}
                     {error && <span className="text-red-800">{error}</span>}
                     {imageId && (analysis?.state ?? state) === "failed" && batchId && (
                       <button className="button-secondary" disabled={busy} onClick={() => void perform(async (signal) => {
@@ -504,7 +506,7 @@ export function ImportPanel({
         <p role="alert" className="text-sm text-red-800">{historyError}</p>
         <button className="button-secondary" onClick={() => setHistoryRefresh((value) => value + 1)}>重新載入之前的匯入</button>
       </div>}
-      {recent.length > 0 && <label className="mt-5 grid gap-1 border-t border-stone-200 pt-4 text-sm font-medium">
+      {recent.length > 0 && <label className="mt-5 grid gap-1 border-t border-[var(--line)] pt-4 text-sm font-medium">
         之前的匯入
         <select className="input" disabled={busy} value={recent.some(({ id }) => id === batchId) ? batchId! : ""}
           onChange={(event) => chooseBatch(event.target.value)}>
