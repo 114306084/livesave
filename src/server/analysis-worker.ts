@@ -6,7 +6,7 @@ import { archivesWithoutReview, preorganizationReasons } from "@/contracts/organ
 import { verifyScreenshot } from "./screenshot";
 
 type Claim = {
-  id: string; user_id: string; image_id: string; lease_token: string; chosen_category?: PresetCategory | null;
+  id: string; user_id: string; image_id: string; lease_token: string; chosen_category?: PresetCategory | null; chosen_category_id?: string | null;
 };
 
 export async function runAnalysisWorker(
@@ -26,6 +26,8 @@ export async function runAnalysisWorker(
 
   const lease = { job_id: job.id, token: job.lease_token };
   const chosen = job.chosen_category ?? null;
+  // For a custom category the model still chooses which fields fit, so only the preset limits its output.
+  const categoryChosen = Boolean(chosen ?? job.chosen_category_id);
   const extracted = await extract(job);
   const result = extracted instanceof AnalysisFailure || isAnalysisOutput(extracted, chosen) ? extracted : new AnalysisFailure("invalid_ai_output");
   if (result instanceof AnalysisFailure) {
@@ -39,10 +41,10 @@ export async function runAnalysisWorker(
     };
   }
 
-  const automatic = archivesWithoutReview(result, chosen !== null);
+  const automatic = archivesWithoutReview(result, categoryChosen);
   const { data, error } = automatic
     ? await db.rpc("complete_analysis_with_organization", { ...lease, output: result, reasons: [] })
-    : await db.rpc("complete_analysis_for_review", { ...lease, output: result, reasons: preorganizationReasons(result, chosen !== null) });
+    : await db.rpc("complete_analysis_for_review", { ...lease, output: result, reasons: preorganizationReasons(result, categoryChosen) });
   if (error) throw new Error("Worker completion unavailable");
   return { status: !data ? "lease_expired" : automatic ? "auto_archived" : "draft_created" };
 

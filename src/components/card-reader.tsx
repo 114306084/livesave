@@ -1,7 +1,6 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import type { PresetCategory } from "@/contracts/analysis";
-import { editableFields, isUnverified, reviewReasonLabels } from "@/contracts/organization";
+import { editableFields, isUnverified, reviewReasonLabels, fieldPreset } from "@/contracts/organization";
 import { DraftEditor, fieldLabels, loadReview, scrollToDetails, type CardState, type ReviewData } from "./card-details";
 import { SmartActions } from "./smart-actions";
 import type { BrowserSupabase } from "./workspace";
@@ -68,7 +67,7 @@ export function CardReader({ client, id, state = "confirmed", onChanged, onDisca
 
   const { draft, categories, previews } = card;
   const category = categories.find((item) => item.id === draft.category_id);
-  const preset = (category?.preset_key ?? null) as PresetCategory | null;
+  const preset = fieldPreset(category?.preset_key, draft.extracted_fields);
   const { fields, leftover } = editableFields(preset, draft.extracted_fields);
   const details = [...fields, ...leftover].flatMap((key) => {
     const value = draft.extracted_fields[key];

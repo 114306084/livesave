@@ -84,8 +84,38 @@ it("keeps the category chosen for each file and rejects unknown ones", async () 
   const { batchId } = (await create(["food", null])).rows[0].batch;
   expect((await db.query("select original_filename, chosen_category from analysis_jobs where batch_id=$1 order by item_index", [batchId])).rows)
     .toEqual([{ original_filename: "a.png", chosen_category: "food" }, { original_filename: "b.png", chosen_category: null }]);
+  const category = async (user: string) => (await db.query<{ id: string }>(
+    "insert into categories (user_id, name) values ($1, '約會') returning id", [user])).rows[0].id;
+  const own = await category(owner);
+  const custom = (await create([own, "food"])).rows[0].batch.batchId;
+  const chosen = () => db.query("select chosen_category, chosen_category_id from analysis_jobs where batch_id=$1 order by item_index", [custom]);
+  expect((await chosen()).rows).toEqual([
+    { chosen_category: null, chosen_category_id: own }, { chosen_category: "food", chosen_category_id: null },
+  ]);
+  await expect(create([await category(other), null])).rejects.toMatchObject({ code: "23503" });
+  await db.query("delete from categories where id=$1", [own]);
+  expect((await chosen()).rows[0]).toEqual({ chosen_category: null, chosen_category_id: null });
   await expect(create(["food"])).rejects.toThrow("invalid import categories");
   await expect(create(["food", "unknown"])).rejects.toMatchObject({ code: "23514" });
   expect((await db.query(`select has_function_privilege('authenticated',
     'public.create_sorted_import(uuid,integer,text[],text[])', 'EXECUTE') as allowed`)).rows).toEqual([{ allowed: false }]);
+});
+
+it.each([[false, "約會"], [true, "美食"]])("files the card in the chosen custom category unless it was deleted (%s)", async (deleted, expected) => {
+  const user = randomUUID();
+  await db.query("insert into auth.users values ($1)", [user]);
+  const { id } = (await db.query<{ id: string }>("insert into categories (user_id, name) values ($1, '約會') returning id", [user])).rows[0];
+  const { batchId } = (await db.query<{ batch: { batchId: string } }>(
+    "select create_sorted_import($1, 1, array['a.png'], array[$2]) as batch", [user, id])).rows[0].batch;
+  await db.query("update analysis_jobs set state='failed', error_code='upload_failed' where state='queued'");
+  await db.query("select transition_import_item($1,$2,0,'prepare')", [user, batchId]);
+  await db.query("select transition_import_item($1,$2,0,'complete',$3,'image/png',42)", [user, batchId, "c".repeat(64)]);
+  const job = (await db.query<{ id: string; lease_token: string }>("select id, lease_token from claim_analysis_jobs(1)")).rows[0];
+  if (deleted) await db.query("delete from categories where id=$1", [id]);
+  const output = { title: "晚餐", summary: "", extraction: { category: "food", fields: { venue: "阿明麵店" } } };
+  await db.query("select complete_analysis_with_organization($1,$2,$3,'{}')", [job.id, job.lease_token, JSON.stringify(output)]);
+  expect((await db.query("select category.name, card.state from cards card join categories category on category.id=card.category_id where card.user_id=$1", [user])).rows)
+    .toEqual([{ name: expected, state: "confirmed" }]);
+  expect((await db.query("select organization_category from read_import_batch($1,$2)", [user, batchId])).rows)
+    .toEqual([{ organization_category: deleted ? "food" : null }]);
 });

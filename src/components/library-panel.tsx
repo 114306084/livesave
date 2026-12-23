@@ -1,6 +1,5 @@
 import { categoryTheme, ScreenshotThumbnail } from "./screenshot-thumbnail";
-import { cardHighlights, isUnverified } from "@/contracts/organization";
-import type { PresetCategory } from "@/contracts/analysis";
+import { cardHighlights, isUnverified, fieldPreset } from "@/contracts/organization";
 import { useEffect, useState, type FormEvent } from "react";
 import { SmartActions } from "./smart-actions";
 import { CardReader } from "./card-reader";
@@ -165,8 +164,8 @@ export function LibraryPanel({ client, userId, revision, initialCardId = null, g
   }
 
   function actionCard(card: CardListItem) {
-    const category = categories.find(({ id }) => id === card.category_id)?.preset_key as PresetCategory | undefined;
-    return { id: card.id, fields: card.extracted_fields, category: category ?? null, imageIds: card.card_images.map(({ image_id }) => image_id) };
+    const category = categories.find(({ id }) => id === card.category_id)?.preset_key;
+    return { id: card.id, fields: card.extracted_fields, category: fieldPreset(category, card.extracted_fields), imageIds: card.card_images.map(({ image_id }) => image_id) };
   }
 
   return (
@@ -231,7 +230,7 @@ export function LibraryPanel({ client, userId, revision, initialCardId = null, g
             {cards.map((card) => {
               const group = categories.find(({ id }) => id === card.category_id);
               const image = thumbnails[card.card_images[0]?.image_id];
-              const keys = cardHighlights[group?.preset_key as PresetCategory] ?? [];
+              const keys = cardHighlights[fieldPreset(group?.preset_key, card.extracted_fields) ?? "other"];
               return (
               <li key={card.id} id={`card-${card.id}`} className="library-card flex min-w-0 flex-col">
                 <input

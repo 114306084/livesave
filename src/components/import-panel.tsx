@@ -380,7 +380,7 @@ export function ImportPanel({
     });
   }
 
-  if (deck) return <SortDeck photos={deck} skipped={skipped} onDone={closeDeck} />;
+  if (deck) return <SortDeck client={client} userId={userId} photos={deck} skipped={skipped} onDone={closeDeck} />;
 
   return (
     <section aria-labelledby="import-heading" className="panel">

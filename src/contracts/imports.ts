@@ -1,4 +1,4 @@
-import type { PresetCategory } from "./analysis";
+import { isPresetCategory, type PresetCategory } from "./analysis";
 import type { BatchState, JobErrorCode, JobState } from "./jobs";
 
 export const maxBatchSize = 50;
@@ -9,8 +9,15 @@ export type CreateImportRequest = {
   expectedCount: number;
   filenames?: string[];
   /** One entry per file: the category the person chose, or null to let the model decide. */
-  categories?: (PresetCategory | null)[];
+  categories?: (ChosenCategory | null)[];
 };
+/** A preset key, or the ID of a category the person created. */
+export type ChosenCategory = string;
+export const uuidPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+
+export function isChosenCategory(value: unknown): value is ChosenCategory {
+  return isPresetCategory(value) || (typeof value === "string" && uuidPattern.test(value));
+}
 export type ImportItem = { index: number; jobId: string };
 export type CreateImportResponse = { batchId: string; items: ImportItem[] };
 export type SignUploadRequest = { mimeType: (typeof imageMimeTypes)[number]; byteSize: number };

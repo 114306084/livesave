@@ -1,16 +1,20 @@
 import Image from "next/image";
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
-import { presetCategories, type PresetCategory } from "@/contracts/analysis";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { presetCategories } from "@/contracts/analysis";
+import type { ChosenCategory } from "@/contracts/imports";
 import { categoryNames } from "@/contracts/organization";
+import type { BrowserSupabase } from "./workspace";
 
 export type DeckPhoto = { file: File; url: string };
-export type KeptPhoto = { file: File; category: PresetCategory | null };
-type Decision = { keep: boolean; category: PresetCategory | null; from: number };
+export type KeptPhoto = { file: File; category: ChosenCategory | null };
+type Decision = { keep: boolean; category: ChosenCategory | null; from: number };
 
 const swipeDistance = 80;
 
 /** Lets the person drop or keep each photo before anything leaves the device. */
-export function SortDeck({ photos, skipped, onDone }: {
+export function SortDeck({ client, userId, photos, skipped, onDone }: {
+  client: BrowserSupabase;
+  userId: string;
   photos: DeckPhoto[];
   skipped: { name: string; reason: string }[];
   /** Receives the photos to import. An empty list imports nothing. */
@@ -19,6 +23,10 @@ export function SortDeck({ photos, skipped, onDone }: {
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const [drag, setDrag] = useState(0);
   const [zoomed, setZoomed] = useState(false);
+  const [custom, setCustom] = useState<{ id: string; name: string }[]>([]);
+  const [naming, setNaming] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [categoryError, setCategoryError] = useState("");
   const dragStart = useRef<number | null>(null);
   const section = useRef<HTMLElement>(null);
   const position = decisions.length;
@@ -33,8 +41,45 @@ export function SortDeck({ photos, skipped, onDone }: {
     if (!section.current?.contains(document.activeElement)) section.current?.focus();
   }, [position]);
 
-  function decide(keep: boolean, category: PresetCategory | null = null) {
+  useEffect(() => {
+    const abort = new AbortController();
+    void client.from("categories").select("id,name").is("preset_key", null).order("name").abortSignal(abort.signal)
+      .then(({ data, error }) => {
+        if (abort.signal.aborted) return;
+        if (error) setCategoryError("無法載入你的自訂類別，仍可使用預設類別。");
+        else setCustom(data);
+      });
+    return () => abort.abort();
+  }, [client]);
+
+  async function addCategory(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = String(new FormData(event.currentTarget).get("name")).trim();
+    if (!name || saving) return;
+    const known = [...presetCategories.map((id) => ({ id: id as string, name: categoryNames[id] })), ...custom]
+      .find((category) => category.name === name);
+    if (known) {
+      decide(true, known.id);
+      return;
+    }
+    setSaving(true);
+    setCategoryError("");
+    try {
+      const { data, error } = await client.from("categories").insert({ user_id: userId, name }).select("id,name").single();
+      if (error) throw error;
+      setCustom((current) => [...current, data]);
+      decide(true, data.id);
+    } catch {
+      setCategoryError("無法新增類別，請再試一次。");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function decide(keep: boolean, category: ChosenCategory | null = null) {
     if (!photo) return;
+    setNaming(false);
+    setCategoryError("");
     setDecisions([...decisions, { keep, category, from: drag }]);
     setDrag(0);
     dragStart.current = null;
@@ -50,6 +95,7 @@ export function SortDeck({ photos, skipped, onDone }: {
   }
 
   function onKeyDown(event: KeyboardEvent) {
+    if (saving || event.target instanceof HTMLInputElement) return;
     if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === "ArrowLeft") decide(false);
     else if (event.key === "ArrowRight") decide(true);
@@ -59,7 +105,7 @@ export function SortDeck({ photos, skipped, onDone }: {
   }
 
   function onPointerDown(event: PointerEvent) {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (saving || !event.isPrimary || event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     dragStart.current = event.clientX;
   }
@@ -86,8 +132,8 @@ export function SortDeck({ photos, skipped, onDone }: {
           {photo ? <>挑照片 <span role="status">{position + 1} / {photos.length}</span></> : "挑完了"}
         </h2>
         <div className="flex gap-2">
-          {position > 0 && <button className="button-secondary" onClick={undo}>上一張</button>}
-          <button className="button-secondary" onClick={() => onDone([])}>取消</button>
+          {position > 0 && <button className="button-secondary" disabled={saving} onClick={undo}>上一張</button>}
+          <button className="button-secondary" disabled={saving} onClick={() => onDone([])}>取消</button>
         </div>
       </div>
       {skipped.length > 0 && <details className="mt-2 text-sm text-red-800">
@@ -113,17 +159,25 @@ export function SortDeck({ photos, skipped, onDone }: {
           <button className="button-secondary sort-zoom" aria-pressed={zoomed} onClick={() => setZoomed(!zoomed)}>放大</button>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <button className="button-secondary" onClick={() => decide(false)}>← 不要</button>
-          <button className="button-primary" onClick={() => decide(true)}>留下，AI 分類 →</button>
+          <button className="button-secondary" disabled={saving} onClick={() => decide(false)}>← 不要</button>
+          <button className="button-primary" disabled={saving} onClick={() => decide(true)}>留下，AI 分類 →</button>
         </div>
         <div role="group" aria-labelledby="sort-categories" className="mt-3">
           <p id="sort-categories" className="text-sm text-[var(--muted)]">或直接留下並分到</p>
           <div className="mt-1 flex flex-wrap gap-2">
-            {presetCategories.map((category) => <button key={category} className="category-chip min-h-11 cursor-pointer px-3 text-sm"
-              onClick={() => decide(true, category)}>{categoryNames[category]}</button>)}
+            {[...presetCategories.map((id) => ({ id, name: categoryNames[id] })), ...custom].map(({ id, name }) =>
+              <button key={id} className="category-chip min-h-11 max-w-full cursor-pointer truncate px-3 text-sm" disabled={saving}
+                onClick={() => decide(true, id)}>{name}</button>)}
+            {!naming && <button className="button-secondary" onClick={() => setNaming(true)}>＋ 新增類別</button>}
           </div>
+          {naming && <form className="mt-2 flex flex-wrap gap-2" onSubmit={(event) => void addCategory(event)}>
+            <input className="input min-h-11 flex-1" name="name" aria-label="新類別名稱" placeholder="例如：約會、送禮" maxLength={80} required autoFocus />
+            <button className="button-primary" disabled={saving}>新增並留下</button>
+            <button type="button" className="button-secondary" disabled={saving} onClick={() => setNaming(false)}>取消新增</button>
+          </form>}
+          {categoryError && <p role="alert" className="mt-2 text-sm text-red-800">{categoryError}</p>}
         </div>
-        <button className="mt-3 min-h-11 cursor-pointer text-sm underline" onClick={finishWithRest}>
+        <button className="mt-3 min-h-11 cursor-pointer text-sm underline" disabled={saving} onClick={finishWithRest}>
           {position ? `剩下 ${photos.length - position} 張都留下，開始整理` : `不挑了，${photos.length} 張全部交給 AI`}
         </button>
       </> : <>

@@ -141,6 +141,18 @@ export function isUnverified(card: { archive_method: string | null; human_review
 
 type FieldValues = Record<string, unknown>;
 
+const presetMarkers = {
+  class_notes: "course", food: "venue", travel: "destination", lodging: "property", event: "eventName", shopping: "product",
+} as const;
+
+/** The preset whose fields a card holds. A custom category has none of its own, so the saved field names tell. */
+export function fieldPreset(preset: string | null | undefined, fields: FieldValues): PresetCategory | null {
+  if (preset) return preset as PresetCategory;
+  const matches = (Object.keys(presetMarkers) as (keyof typeof presetMarkers)[]).filter((key) => presetMarkers[key] in fields);
+  // A card moved between categories can hold several sets. The one with content wins.
+  return matches.find((key) => hasText(fields[presetMarkers[key]])) ?? matches[0] ?? null;
+}
+
 function hasText(value: unknown) {
   return typeof value === "string" && value.trim().length > 0;
 }

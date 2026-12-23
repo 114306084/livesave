@@ -1,5 +1,4 @@
-import { cardHighlights, reviewReasonLabels, type ReviewReason } from "@/contracts/organization";
-import type { PresetCategory } from "@/contracts/analysis";
+import { cardHighlights, reviewReasonLabels, type ReviewReason, fieldPreset } from "@/contracts/organization";
 import { CardDetails, fieldLabels, returnToCard, type Category } from "./card-details";
 import { CardReader } from "./card-reader";
 import { ScreenshotThumbnail } from "./screenshot-thumbnail";
@@ -18,7 +17,7 @@ function hasReviewRisk(draft: DraftSummary, sourceUnavailable: boolean) {
 }
 
 function reviewFields(draft: DraftSummary, category?: Category) {
-  const preferred = cardHighlights[category?.preset_key as PresetCategory] ?? [];
+  const preferred = cardHighlights[fieldPreset(category?.preset_key, draft.extracted_fields) ?? "other"];
   return [...new Set([...preferred, ...Object.keys(draft.extracted_fields)])].flatMap((key) => {
     const value = draft.extracted_fields[key];
     return typeof value === "string" && value.trim() ? [[key, value] as const] : [];

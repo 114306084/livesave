@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { categoryFields, isAnalysisOutput } from "../src/contracts/analysis";
-import { editableFields, organizationReasons } from "../src/contracts/organization";
+import { editableFields, organizationReasons, fieldPreset } from "../src/contracts/organization";
 
 it("archives identifiable extraction despite optional null values", () => {
   expect(organizationReasons({ title: "拿鐵", summary: "", extraction: {
@@ -69,6 +69,13 @@ it("archives coherent extractions unverified, but always leaves events to a pers
     expect(archivesWithoutReview(output)).toBe(category !== "event");
     expect(archivesWithoutReview({ ...output, title: "截圖" })).toBe(false);
   }
+});
+
+it("tells which fields a card in a custom category holds", () => {
+  expect(fieldPreset("travel", { venue: "阿明麵店" })).toBe("travel");
+  expect(fieldPreset(null, { venue: "阿明麵店", dish: null })).toBe("food");
+  expect(fieldPreset(null, { venue: null, product: "主機" })).toBe("shopping");
+  expect(fieldPreset(null, { notes: "百科" })).toBeNull();
 });
 
 it("offers every field of a new category and keeps content from the old one", () => {

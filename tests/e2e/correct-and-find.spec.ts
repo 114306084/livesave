@@ -153,7 +153,14 @@ test("corrects a misfiled draft in view, moves to the next one and finds it agai
   await expect(deck.getByText("5 / 9")).toBeVisible();
   await deck.getByRole("button", { name: "上一張" }).click();
   await deck.getByRole("button", { name: "課堂筆記" }).click();
-  for (let index = 5; index <= 9; index += 1) {
+  await deck.getByRole("button", { name: "＋ 新增類別" }).click();
+  await deck.getByLabel("新類別名稱").fill("約會");
+  await page.keyboard.press("ArrowLeft");
+  await expect(deck.getByText("5 / 9")).toBeVisible();
+  await deck.getByRole("button", { name: "新增並留下" }).click();
+  await expect(deck.getByText("6 / 9")).toBeVisible();
+  await deck.getByRole("button", { name: "約會" }).click();
+  for (let index = 7; index <= 9; index += 1) {
     await expect(deck.getByText(`${index} / 9`)).toBeVisible();
     await page.keyboard.press("ArrowRight");
   }
@@ -164,10 +171,12 @@ test("corrects a misfiled draft in view, moves to the next one and finds it agai
   await expect(imports.getByRole("alert")).toContainText("IMG_2.HEIC（只支援 PNG、JPEG 或 WebP）");
   await expect(imports.getByText("已整理 0 / 8 張")).toBeVisible();
   await expect.poll(async () => (await db.from("analysis_jobs").select("id").eq("user_id", user_id).eq("state", "queued")).data?.length).toBe(8);
-  const jobs = await db.from("analysis_jobs").select("original_filename,chosen_category").eq("user_id", user_id).order("item_index");
-  expect(jobs.data?.map(({ original_filename, chosen_category }) => [original_filename, chosen_category])).toEqual([
+  const jobs = await db.from("analysis_jobs").select("original_filename,chosen_category,chosen_category_id").eq("user_id", user_id).order("item_index");
+  const { data: custom } = await db.from("categories").select("id").eq("user_id", user_id).eq("name", "約會").single();
+  expect(jobs.data?.map((job) => [job.original_filename, job.chosen_category ?? job.chosen_category_id])).toEqual([
     ["ok-1.png", null], ["ok-2.png", "food"], ["ok-3.png", "class_notes"],
-    ...[4, 5, 6, 7, 8].map((index) => [`ok-${index}.png`, null]),
+    ["ok-4.png", custom?.id], ["ok-5.png", custom?.id],
+    ...[6, 7, 8].map((index) => [`ok-${index}.png`, null]),
   ]);
   expect((await db.from("analysis_jobs").delete().eq("user_id", user_id)).error).toBeNull();
 });
