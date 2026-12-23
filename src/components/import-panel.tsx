@@ -2,13 +2,14 @@ import Image from "next/image";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
   imageMimeTypes, importUrl, maxBatchSize, maxImageBytes,
-  type CompleteUploadResponse, type CreateImportResponse, type ImportApiError,
+  type CompleteUploadResponse, type CreateImportRequest, type CreateImportResponse, type ImportApiError,
   type ImportApiErrorCode, type ImportItemProgress, type ImportProgress,
   type SignUploadRequest, type SignUploadResponse,
 } from "@/contracts/imports";
 import { categoryNames, reviewReasonLabels, type ReviewReason } from "@/contracts/organization";
 import { batchStates, itemProgressLabel, primaryBatchState, secondsPerImage } from "@/contracts/import-progress";
 import type { JobErrorCode } from "@/contracts/jobs";
+import { SortDeck, type DeckPhoto, type KeptPhoto } from "./sort-deck";
 import type { BrowserSupabase } from "./workspace";
 
 export const errorLabels: Record<JobErrorCode | ImportApiErrorCode, string> = {
@@ -93,7 +94,9 @@ export function ImportPanel({
   const [historyError, setHistoryError] = useState("");
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [progress, setProgress] = useState<ImportProgress | null>(null);
+  const [deck, setDeck] = useState<DeckPhoto[] | null>(null);
   const [files, setFiles] = useState<File[]>([]);
+  const [categories, setCategories] = useState<KeptPhoto["category"][]>([]);
   const [filenames, setFilenames] = useState<string[]>([]);
   const [savedThumbnails, setSavedThumbnails] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<keyof typeof batchStates | "all">("all");
@@ -221,8 +224,18 @@ export function ImportPanel({
     }
     setSkipped(selected.filter((file) => !getFileInfo(file)).map((file) => ({ name: file.name, reason: rejectionReason(file) })));
     if (!accepted.length) event.currentTarget.value = "";
-    setFiles(accepted);
-    if (accepted.length) void start(accepted);
+    if (accepted.length) setDeck(accepted.map((file) => ({ file, url: URL.createObjectURL(file) })));
+  }
+
+  function closeDeck(kept: KeptPhoto[]) {
+    deck?.forEach(({ url }) => URL.revokeObjectURL(url));
+    setDeck(null);
+    if (!kept.length) return;
+    const chosen = kept.map(({ file }) => file);
+    const picked = kept.map(({ category }) => category);
+    setFiles(chosen);
+    setCategories(picked);
+    void start(chosen, picked);
   }
 
   function showItem(item: ImportItemProgress) {
@@ -295,11 +308,13 @@ export function ImportPanel({
     }
   }
 
-  async function start(chosen: File[]) {
+  async function start(chosen: File[], picked: KeptPhoto["category"][]) {
     await perform(async (signal) => {
-      const { batchId: id, items } = await post<CreateImportResponse>(
-        "/api/imports", signal, { expectedCount: chosen.length, filenames: chosen.map(({ name }) => name) },
-      );
+      const { batchId: id, items } = await post<CreateImportResponse>("/api/imports", signal, {
+        expectedCount: chosen.length,
+        filenames: chosen.map(({ name }) => name),
+        ...(picked.some(Boolean) && { categories: picked }),
+      } satisfies CreateImportRequest);
       try {
         localStorage.setItem(sessionKey, id);
       } catch { /* Progress remains available for the current view. */ }
@@ -365,6 +380,8 @@ export function ImportPanel({
     });
   }
 
+  if (deck) return <SortDeck photos={deck} skipped={skipped} onDone={closeDeck} />;
+
   return (
     <section aria-labelledby="import-heading" className="panel">
       <h2 id="import-heading" className="text-xl font-semibold">匯入截圖</h2>
@@ -374,10 +391,10 @@ export function ImportPanel({
             選擇截圖
             <input id="import-files" className="sr-only" type="file" multiple accept={imageMimeTypes.join(",")} onChange={chooseFiles} />
           </label>
-          {files.length > 0 && <button className="button-secondary" onClick={() => void start(files)}>重新上傳 {files.length} 張</button>}
+          {files.length > 0 && <button className="button-secondary" onClick={() => void start(files, categories)}>重新上傳 {files.length} 張</button>}
         </div>
       )}
-      <p className="mt-2 text-sm text-stone-600">選好就會上傳，並送到 Google Gemini 整理。一次最多 {maxBatchSize} 張。</p>
+      <p className="mt-2 text-sm text-stone-600">選好後左滑不要、右滑留下。只有留下的會上傳，並送到 Google Gemini 整理。一次最多 {maxBatchSize} 張。</p>
       {fileError && <p role="alert" className="mt-3 text-sm text-red-800">{fileError}</p>}
       {skipped.length > 0 && <div role="alert" className="mt-3 text-sm text-red-800">
         <p className="font-medium">有 {skipped.length} 張無法匯入{files.length > 0 && "，其餘會繼續"}：</p>
@@ -406,7 +423,7 @@ export function ImportPanel({
               <p role="status" className="text-lg font-semibold">
                 {[`${archived} 張整理好`, review && `${review} 張要你看`, failed && `${failed} 張沒有成功`].filter(Boolean).join("，")}
               </p>
-              {duplicates > 0 && <p className="mt-1 text-sm">略過 {duplicates} 張重複截圖</p>}
+              {duplicates > 0 && <p className="mt-1 text-sm">略過 {duplicates} 張重複截圖，沿用原本的分類</p>}
               <div className="mt-3 flex flex-wrap gap-2">
                 {(review > 0 || failed > 0) && <button className="button-primary" onClick={() => onResults("inbox")}>前往待處理</button>}
                 <button className={review > 0 || failed > 0 ? "button-secondary" : "button-primary"} onClick={() => onResults("library")}>看收藏庫</button>

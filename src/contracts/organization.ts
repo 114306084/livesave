@@ -78,13 +78,13 @@ function uncertainDate(value: string) {
 }
 const dateFields = ["dateText", "deadlineText", "checkInText", "checkOutText"];
 
-export function organizationReasons(output: AnalysisOutput): ReviewReason[] {
+export function organizationReasons(output: AnalysisOutput, categoryChosen = false): ReviewReason[] {
   const { category } = output.extraction;
   const fields: Record<string, string | null> = output.extraction.fields;
   const field = (key: string) => fields[key]?.normalize("NFKC").trim();
   const reasons = new Set<ReviewReason>();
   const title = output.title.trim();
-  if (genericTitle.test(title) || uncertain.test(title) || (category === "other" && !fields.notes?.trim())) {
+  if (!categoryChosen && (genericTitle.test(title) || uncertain.test(title) || (category === "other" && !fields.notes?.trim()))) {
     reasons.add("category_unclear");
   }
   if (!identity[category].some((key) => {
@@ -126,13 +126,13 @@ export const cardHighlights: Record<PresetCategory, readonly string[]> = {
 };
 
 // The current provider supplies no independently verified evidence of what is in the image.
-export function preorganizationReasons(output: AnalysisOutput) {
-  return [...organizationReasons(output), "source_unverified" as const];
+export function preorganizationReasons(output: AnalysisOutput, categoryChosen = false) {
+  return [...organizationReasons(output, categoryChosen), "source_unverified" as const];
 }
 
 /** Events always wait for a person, because a wrong date costs more than a wrong note. */
-export function archivesWithoutReview(output: AnalysisOutput) {
-  return output.extraction.category !== "event" && organizationReasons(output).length === 0;
+export function archivesWithoutReview(output: AnalysisOutput, categoryChosen = false) {
+  return output.extraction.category !== "event" && organizationReasons(output, categoryChosen).length === 0;
 }
 
 export function isUnverified(card: { archive_method: string | null; human_reviewed_at: string | null }) {

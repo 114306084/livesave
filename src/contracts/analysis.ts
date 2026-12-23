@@ -43,22 +43,42 @@ function strictObject<Properties extends Record<string, object>>(properties: Pro
   } as const;
 }
 
-export const analysisOutputJsonSchema = strictObject({
-  title: { type: "string" },
-  summary: { type: "string" },
-  extraction: {
-    anyOf: Object.entries(categoryFields).map(([category, names]) => {
-    const optional = (optionalActionFields as Partial<Record<string, readonly string[]>>)[category] ?? [];
-    return strictObject({
-        category: { type: "string", enum: [category] },
-        fields: strictObject(
-          Object.fromEntries([...names, ...optional].map((name) => [name, { type: ["string", "null"] }])),
-          [...names],
-        ),
-      });
-    }),
-  },
-});
+function outputSchema(categories: readonly PresetCategory[]) {
+  return strictObject({
+    title: { type: "string" },
+    summary: { type: "string" },
+    extraction: {
+      anyOf: categories.map((category) => {
+        const names: readonly string[] = categoryFields[category];
+        const optional = (optionalActionFields as Partial<Record<string, readonly string[]>>)[category] ?? [];
+        return strictObject({
+          category: { type: "string", enum: [category] },
+          fields: strictObject(
+            Object.fromEntries([...names, ...optional].map((name) => [name, { type: ["string", "null"] }])),
+            [...names],
+          ),
+        });
+      }),
+    },
+  });
+}
+
+export const presetCategories = Object.keys(categoryFields) as PresetCategory[];
+
+export function isPresetCategory(value: unknown): value is PresetCategory {
+  return typeof value === "string" && Object.hasOwn(categoryFields, value);
+}
+
+export const analysisOutputJsonSchema = outputSchema(presetCategories);
+
+/** What to ask of the model. A category the person chose leaves it no other one to return. */
+export function analysisRequest(chosen: PresetCategory | null = null) {
+  if (!chosen) return { instructions: analysisInstructions, schema: analysisOutputJsonSchema };
+  return {
+    instructions: `${analysisInstructions} The user already chose the category ${chosen} for this screenshot. Use it even if another one seems to fit better. The choice says nothing about teacher marking: use the headings for marked work only when a teacher's handwritten marks are visible in the photo.`,
+    schema: outputSchema([chosen]),
+  };
+}
 
 export const analysisOutputFormat = {
   type: "json_schema",
@@ -85,6 +105,7 @@ export const analysisInstructions = [
 
 const validateShape = new Ajv().compile<AnalysisOutput>(analysisOutputJsonSchema);
 
-export function isAnalysisOutput(value: unknown): value is AnalysisOutput {
-  return validateShape(value) && value.title.trim().length > 0 && value.title.trim().length <= 200;
+export function isAnalysisOutput(value: unknown, chosen: PresetCategory | null = null): value is AnalysisOutput {
+  return validateShape(value) && value.title.trim().length > 0 && value.title.trim().length <= 200 &&
+    (!chosen || value.extraction.category === chosen);
 }

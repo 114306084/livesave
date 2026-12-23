@@ -129,8 +129,45 @@ test("corrects a misfiled draft in view, moves to the next one and finds it agai
   })));
   files.splice(4, 0, { name: "IMG_2.HEIC", mimeType: "image/heic", buffer: Buffer.from("x") });
   await imports.getByLabel("選擇截圖").setInputFiles(files);
+
+  const deck = page.getByRole("region", { name: /挑照片|挑完了/ });
+  await deck.getByText("有 1 張無法匯入").click();
+  await expect(deck.getByText("IMG_2.HEIC（只支援 PNG、JPEG 或 WebP）")).toBeVisible();
+  await deck.getByText("有 1 張無法匯入").click();
+  const swipe = async (distance: number) => {
+    const box = await deck.getByRole("img", { name: /^第 / }).locator("..").boundingBox();
+    if (!box) throw new Error("No photo to swipe");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + distance, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+  };
+  await swipe(-150);
+  await expect(deck.getByText("2 / 9")).toBeVisible();
+  await swipe(30);
+  await expect(deck.getByText("2 / 9")).toBeVisible();
+  await swipe(150);
+  await expect(deck.getByText("3 / 9")).toBeVisible();
+  await deck.getByRole("button", { name: "美食" }).click();
+  await page.keyboard.press("ArrowLeft");
+  await expect(deck.getByText("5 / 9")).toBeVisible();
+  await deck.getByRole("button", { name: "上一張" }).click();
+  await deck.getByRole("button", { name: "課堂筆記" }).click();
+  for (let index = 5; index <= 9; index += 1) {
+    await expect(deck.getByText(`${index} / 9`)).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+  }
+  await expect(deck.getByText("留下 8 張，不要 1 張。")).toBeVisible();
+  expect((await db.from("analysis_jobs").select("id").eq("user_id", user_id)).data).toEqual([]);
+  await deck.getByRole("button", { name: "開始整理 8 張" }).click();
+
   await expect(imports.getByRole("alert")).toContainText("IMG_2.HEIC（只支援 PNG、JPEG 或 WebP）");
-  await expect(imports.getByText("已整理 0 / 9 張")).toBeVisible();
-  await expect.poll(async () => (await db.from("analysis_jobs").select("id").eq("user_id", user_id).eq("state", "queued")).data?.length).toBe(9);
+  await expect(imports.getByText("已整理 0 / 8 張")).toBeVisible();
+  await expect.poll(async () => (await db.from("analysis_jobs").select("id").eq("user_id", user_id).eq("state", "queued")).data?.length).toBe(8);
+  const jobs = await db.from("analysis_jobs").select("original_filename,chosen_category").eq("user_id", user_id).order("item_index");
+  expect(jobs.data?.map(({ original_filename, chosen_category }) => [original_filename, chosen_category])).toEqual([
+    ["ok-1.png", null], ["ok-2.png", "food"], ["ok-3.png", "class_notes"],
+    ...[4, 5, 6, 7, 8].map((index) => [`ok-${index}.png`, null]),
+  ]);
   expect((await db.from("analysis_jobs").delete().eq("user_id", user_id)).error).toBeNull();
 });

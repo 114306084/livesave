@@ -4,6 +4,7 @@ import { expect, test, type Page, type Response } from "@playwright/test";
 import sharp from "sharp";
 import { isAnalysisOutput } from "../../src/contracts/analysis";
 import { organizationReasons } from "../../src/contracts/organization";
+import { importAll } from "./sort-deck";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -69,7 +70,7 @@ test("real private uploads, retry, review and library persistence", async ({ pag
     const sealed = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/seal"), { timeout: 40_000 });
     const response = await Promise.all([
       sealed,
-      importPanel.getByLabel("選擇截圖").setInputFiles(chosen),
+      importAll(page, chosen),
     ]).then(([reply]) => reply).catch(async (cause: unknown) => {
       const status = (await importPanel.innerText()).slice(0, 1200);
       throw new Error(`Could not seal ${count} items. ${status}\n${errors.join("\n")}`, { cause });

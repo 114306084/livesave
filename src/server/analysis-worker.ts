@@ -1,11 +1,13 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { AnalysisFailure, type AnalysisProvider } from "./ai/provider";
-import { isAnalysisOutput } from "@/contracts/analysis";
+import { isAnalysisOutput, type PresetCategory } from "@/contracts/analysis";
 import { archivesWithoutReview, preorganizationReasons } from "@/contracts/organization";
 import { verifyScreenshot } from "./screenshot";
 
-type Claim = { id: string; user_id: string; image_id: string; lease_token: string };
+type Claim = {
+  id: string; user_id: string; image_id: string; lease_token: string; chosen_category?: PresetCategory | null;
+};
 
 export async function runAnalysisWorker(
   config: { url: string; serviceKey: string; minimumInterval: number },
@@ -23,8 +25,9 @@ export async function runAnalysisWorker(
   if (!job) return { status: "idle" };
 
   const lease = { job_id: job.id, token: job.lease_token };
+  const chosen = job.chosen_category ?? null;
   const extracted = await extract(job);
-  const result = extracted instanceof AnalysisFailure || isAnalysisOutput(extracted) ? extracted : new AnalysisFailure("invalid_ai_output");
+  const result = extracted instanceof AnalysisFailure || isAnalysisOutput(extracted, chosen) ? extracted : new AnalysisFailure("invalid_ai_output");
   if (result instanceof AnalysisFailure) {
     const { data, error } = result.code === "provider_rate_limited"
       ? await db.rpc("defer_analysis_for_quota", { ...lease, delay_seconds: result.retryAfterSeconds })
@@ -36,10 +39,10 @@ export async function runAnalysisWorker(
     };
   }
 
-  const automatic = archivesWithoutReview(result);
+  const automatic = archivesWithoutReview(result, chosen !== null);
   const { data, error } = automatic
     ? await db.rpc("complete_analysis_with_organization", { ...lease, output: result, reasons: [] })
-    : await db.rpc("complete_analysis_for_review", { ...lease, output: result, reasons: preorganizationReasons(result) });
+    : await db.rpc("complete_analysis_for_review", { ...lease, output: result, reasons: preorganizationReasons(result, chosen !== null) });
   if (error) throw new Error("Worker completion unavailable");
   return { status: !data ? "lease_expired" : automatic ? "auto_archived" : "draft_created" };
 
@@ -49,7 +52,7 @@ export async function runAnalysisWorker(
       if (error || !data) return new AnalysisFailure("image_unavailable");
       const image = await verifyScreenshot(data);
       if (!image) return new AnalysisFailure("image_unavailable");
-      return provider.extract(image).catch((cause: unknown) =>
+      return provider.extract(image, chosen).catch((cause: unknown) =>
         cause instanceof AnalysisFailure ? cause : new AnalysisFailure("provider_unavailable"));
     } catch {
       return new AnalysisFailure("provider_unavailable");

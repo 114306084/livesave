@@ -1,5 +1,5 @@
 import "server-only";
-import { analysisInstructions, analysisOutputJsonSchema, isAnalysisOutput } from "@/contracts/analysis";
+import { analysisRequest, isAnalysisOutput, type PresetCategory } from "@/contracts/analysis";
 import { geminiHttpDiagnostic, geminiModelEndpoint } from "@/contracts/gemini";
 import { AnalysisFailure, type AnalysisImage, type AnalysisProvider } from "./provider";
 
@@ -13,7 +13,8 @@ function quotaDelay(response: Response) {
 export class GeminiFreeProvider implements AnalysisProvider {
   constructor(private readonly apiKey: string) {}
 
-  async extract(image: AnalysisImage) {
+  async extract(image: AnalysisImage, chosen: PresetCategory | null = null) {
+    const { instructions, schema } = analysisRequest(chosen);
     let response: Response;
     try {
       response = await fetch(`${geminiModelEndpoint}:generateContent`, {
@@ -22,13 +23,13 @@ export class GeminiFreeProvider implements AnalysisProvider {
         signal: AbortSignal.timeout(25_000),
         headers: { "Content-Type": "application/json", "x-goog-api-key": this.apiKey },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: analysisInstructions + " Write the title and summary in Traditional Chinese." }] },
+          systemInstruction: { parts: [{ text: instructions + " Write the title and summary in Traditional Chinese." }] },
           contents: [{ parts: [{
             inlineData: { mimeType: image.mimeType, data: Buffer.from(image.bytes).toString("base64") },
           }] }],
           generationConfig: {
             responseMimeType: "application/json",
-            responseJsonSchema: analysisOutputJsonSchema,
+            responseJsonSchema: schema,
             maxOutputTokens: 4096,
           },
         }),
@@ -56,7 +57,7 @@ export class GeminiFreeProvider implements AnalysisProvider {
     } catch {
       throw new AnalysisFailure("invalid_ai_output");
     }
-    if (!isAnalysisOutput(result)) throw new AnalysisFailure("invalid_ai_output");
+    if (!isAnalysisOutput(result, chosen)) throw new AnalysisFailure("invalid_ai_output");
     return result;
   }
 }

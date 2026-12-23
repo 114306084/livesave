@@ -5,7 +5,12 @@ export const maxBatchSize = 50;
 export const maxImageBytes = 10 * 1024 * 1024;
 export const imageMimeTypes = ["image/png", "image/jpeg", "image/webp"] as const;
 
-export type CreateImportRequest = { expectedCount: number };
+export type CreateImportRequest = {
+  expectedCount: number;
+  filenames?: string[];
+  /** One entry per file: the category the person chose, or null to let the model decide. */
+  categories?: (PresetCategory | null)[];
+};
 export type ImportItem = { index: number; jobId: string };
 export type CreateImportResponse = { batchId: string; items: ImportItem[] };
 export type SignUploadRequest = { mimeType: (typeof imageMimeTypes)[number]; byteSize: number };

@@ -3,6 +3,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { createClient, isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { isPresetCategory, type PresetCategory } from "@/contracts/analysis";
 import { getBatchState } from "@/contracts/jobs";
 import type { JobErrorCode, JobState } from "@/contracts/jobs";
 import {
@@ -67,6 +68,10 @@ type ImportDatabase = {
       };
       create_named_import: {
         Args: { p_user: string; p_count: number; p_names: string[] };
+        Returns: CreateImportResponse;
+      };
+      create_sorted_import: {
+        Args: { p_user: string; p_count: number; p_names: string[]; p_categories: (PresetCategory | null)[] };
         Returns: CreateImportResponse;
       };
       read_import_details: {
@@ -176,7 +181,7 @@ async function readObjectBody(request: Request): Promise<Record<string, unknown>
 }
 
 export async function createImport(context: Context, request: Request): Promise<CreateImportResponse> {
-  const { expectedCount, filenames } = await readObjectBody(request);
+  const { expectedCount, filenames, categories } = await readObjectBody(request);
   if (typeof expectedCount !== "number" || !Number.isInteger(expectedCount) ||
     expectedCount < 1 || expectedCount > maxBatchSize) {
     throw new ImportError("invalid_request");
@@ -187,9 +192,15 @@ export async function createImport(context: Context, request: Request): Promise<
     filenames.some((name) => typeof name !== "string" || !name.trim() || name.length > 255 || /[\u0000-\u001f]/u.test(name)))) {
     throw new ImportError("invalid_request");
   }
-  const { data, error } = Array.isArray(filenames)
-    ? await context.db.rpc("create_named_import", { ...args, p_names: filenames })
-    : await context.db.rpc("create_import_batch", args);
+  if (categories !== undefined && (!Array.isArray(filenames) || !Array.isArray(categories) ||
+    categories.length !== expectedCount || categories.some((value) => value !== null && !isPresetCategory(value)))) {
+    throw new ImportError("invalid_request");
+  }
+  const { data, error } = Array.isArray(categories)
+    ? await context.db.rpc("create_sorted_import", { ...args, p_names: filenames as string[], p_categories: categories })
+    : Array.isArray(filenames)
+      ? await context.db.rpc("create_named_import", { ...args, p_names: filenames })
+      : await context.db.rpc("create_import_batch", args);
   if (error || !data) throw new ImportError("temporary_failure");
   return data;
 }

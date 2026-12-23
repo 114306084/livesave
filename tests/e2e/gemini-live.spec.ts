@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { analysisOutputJsonSchema, categoryFields, isAnalysisOutput } from "../../src/contracts/analysis";
 import { geminiFreeModel, geminiHttpDiagnostic, geminiModelEndpoint } from "../../src/contracts/gemini";
 import { imageMimeTypes, maxImageBytes } from "../../src/contracts/imports";
+import { importAll } from "./sort-deck";
 
 test.skip(process.env.LIVESAVE_VERIFY_LIVE_GEMINI !== "1", "Requires explicit opt-in and a confirmed unbilled Gemini project");
 
@@ -104,7 +105,7 @@ test("live Gemini image and anyOf schema survive review and sign-in", async ({ p
     const imports = page.getByRole("region", { name: "匯入截圖" });
     const [sealed] = await Promise.all([
       page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/seal"), { timeout: 20_000 }),
-      imports.getByLabel("選擇截圖").setInputFiles({ name: `acceptance.${format}`, mimeType: mime, buffer: input }),
+      importAll(page, { name: `acceptance.${format}`, mimeType: mime, buffer: input }),
     ]);
     expect(sealed.ok()).toBe(true);
     const { items } = await sealed.json();

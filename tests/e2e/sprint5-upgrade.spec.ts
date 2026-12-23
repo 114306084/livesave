@@ -6,6 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
 import { isAnalysisOutput } from "../../src/contracts/analysis";
 import { organizationReasons } from "../../src/contracts/organization";
+import { importAll } from "./sort-deck";
 
 const legacyUrl = process.env.LIVESAVE_UPGRADE_LEGACY_URL;
 test.skip(!legacyUrl, "Requires a disposable pre-Sprint 5 Supabase and a legacy app build");
@@ -46,8 +47,12 @@ test("in-place upgrade and application-only recovery preserve old and new cards"
     if (upgraded) await page.getByRole("button", { name: "匯入", exact: true }).click();
     const image = await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: rgb, g: 10, b: 20 } } }).png().toBuffer();
     const sealed = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/seal"));
-    await page.getByLabel("選擇截圖").setInputFiles({ name: "synthetic.png", mimeType: "image/png", buffer: image });
-    if (!upgraded) await page.getByRole("button", { name: "匯入 1 張" }).click();
+    const file = { name: "synthetic.png", mimeType: "image/png", buffer: image };
+    if (upgraded) await importAll(page, file);
+    else {
+      await page.getByLabel("選擇截圖").setInputFiles(file);
+      await page.getByRole("button", { name: "匯入 1 張" }).click();
+    }
     expect((await sealed).ok()).toBe(true);
     const { data, error } = await service.rpc("claim_analysis_jobs", { batch_limit: 1 });
     expect(error).toBeNull();

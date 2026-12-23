@@ -76,3 +76,16 @@ describe("batch database constraints", () => {
       .rejects.toMatchObject({ code: "23514" });
   });
 });
+
+it("keeps the category chosen for each file and rejects unknown ones", async () => {
+  const create = (categories: (string | null)[]) => db.query<{ batch: { batchId: string } }>(
+    "select create_sorted_import($1, 2, array['a.png', 'b.png'], $2::text[]) as batch", [owner, categories],
+  );
+  const { batchId } = (await create(["food", null])).rows[0].batch;
+  expect((await db.query("select original_filename, chosen_category from analysis_jobs where batch_id=$1 order by item_index", [batchId])).rows)
+    .toEqual([{ original_filename: "a.png", chosen_category: "food" }, { original_filename: "b.png", chosen_category: null }]);
+  await expect(create(["food"])).rejects.toThrow("invalid import categories");
+  await expect(create(["food", "unknown"])).rejects.toMatchObject({ code: "23514" });
+  expect((await db.query(`select has_function_privilege('authenticated',
+    'public.create_sorted_import(uuid,integer,text[],text[])', 'EXECUTE') as allowed`)).rows).toEqual([{ allowed: false }]);
+});
