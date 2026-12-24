@@ -1,14 +1,28 @@
 "use client";
 
 import { createBrowserClient } from "@supabase/ssr";
+import { VerifyPanel } from "./verify-panel";
+import { planSearch } from "@/contracts/browse";
+import { adjust, closeOver, goTo, openOver, usePlace, type View } from "./use-place";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { FailedAnalysis } from "./failed-analysis";
+import { Icon } from "./icon";
 import { ImportPanel } from "./import-panel";
 import { RelatedPanel } from "./related-panel";
 import { LibraryPanel } from "./library-panel";
 import { ReviewPanel } from "./review-panel";
 
 export type BrowserSupabase = SupabaseClient;
+
+function Brand() {
+  return (
+    <div className="brand">
+      <span className="brand-mark" aria-hidden="true"><Icon name="heart" size={22} /></span>
+      <h1>LiveSave</h1>
+    </div>
+  );
+}
 
 export default function Workspace() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -57,6 +71,7 @@ export default function Workspace() {
     try {
       const { error } = await client.auth.signOut({ scope: "local" });
       if (error) setAuthError("登出失敗，請再試一次。");
+      else window.history.replaceState(null, "", window.location.pathname);
     } catch {
       setAuthError("登出失敗，請再試一次。");
     } finally {
@@ -65,15 +80,15 @@ export default function Workspace() {
   }
 
   if (!url || !key) {
-    return <p className="text-stone-600">請設定 Supabase URL 與公開金鑰以啟用登入。</p>;
+    return <><Brand /><p className="text-[var(--muted)]">請設定 Supabase URL 與公開金鑰以啟用登入。</p></>;
   }
 
-  if (!ready || !client) return <p role="status">正在確認登入狀態…</p>;
+  if (!ready || !client) return <><Brand /><p role="status">正在確認登入狀態…</p></>;
 
   if (!user) {
     return (
-      <section className="max-w-md rounded-xl border border-stone-200 bg-white p-6">
-        <h2 className="text-xl font-semibold">登入</h2>
+      <><Brand /><section className="panel mx-auto mt-8 max-w-md">
+        <h2 className="text-xl font-black">登入</h2>
         <form className="mt-4 grid gap-4" onSubmit={signIn}>
           <label className="grid gap-1 text-sm font-medium">
             電子郵件
@@ -88,40 +103,102 @@ export default function Workspace() {
           </button>
         </form>
         {authError && <p role="alert" className="mt-4 text-sm text-red-800">{authError}</p>}
-      </section>
+      </section></>
     );
   }
 
   return (
-    <div className="grid gap-6" key={user.id}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="break-all text-sm text-stone-600">{user.email}</span>
-        <button className="button-secondary" onClick={signOut} disabled={authPending}>登出</button>
-      </div>
-      {authError && <p role="alert" className="text-sm text-red-800">{authError}</p>}
-      <SignedInWorkspace client={client} userId={user.id} />
-    </div>
+    <SignedInWorkspace key={user.id} client={client} user={user} signOut={signOut} signingOut={authPending} authError={authError} />
   );
 }
 
-function SignedInWorkspace({ client, userId }: { client: BrowserSupabase; userId: string }) {
-  const [draftId, setDraftId] = useState<string | null>(null);
+function SignedInWorkspace({ client, user, signOut, signingOut, authError }: {
+  client: BrowserSupabase; user: User; signOut: () => void; signingOut: boolean; authError: string;
+}) {
+  const { view, search, draft } = usePlace();
+  const draftId = draft || null;
+  const [drafts, setDrafts] = useState(0);
+  const [keyword, setKeyword] = useState("");
   const [libraryRevision, setLibraryRevision] = useState(0);
-  const refreshLibrary = useCallback(() => setLibraryRevision((current) => current + 1), []);
+  const refresh = useCallback(() => setLibraryRevision((current) => current + 1), []);
 
-  return (
-    <>
-      <ImportPanel client={client} userId={userId} onDraftsChanged={refreshLibrary} onReview={(id) => {
-        setDraftId(id);
-        document.getElementById("review-heading")?.focus();
-      }} />
-      <ReviewPanel revision={libraryRevision} client={client} draftId={draftId} onReview={setDraftId} onConfirm={() => setLibraryRevision((current) => current + 1)} />
-      <RelatedPanel client={client} onChange={(id) => {
-        if (id) setDraftId(id);
-        else setDraftId(null);
-        setLibraryRevision((current) => current + 1);
-      }} />
-      <LibraryPanel client={client} userId={userId} revision={libraryRevision} />
-    </>
-  );
+  useEffect(() => {
+    const abort = new AbortController();
+    // The badge is a hint, so a failed count simply leaves the last one.
+    void client.from("cards").select("id", { count: "exact", head: true }).eq("state", "draft")
+      .is("merged_into_id", null).eq("merged_archive", false).abortSignal(abort.signal)
+      .then(({ count }) => { if (!abort.signal.aborted && count !== null) setDrafts(count); });
+    return () => abort.abort();
+  }, [client, libraryRevision]);
+
+  useEffect(() => {
+    function onBack() {
+      // The search text itself stays out of the address, which only records that there is one.
+      if (!new URLSearchParams(window.location.search).has("search")) setKeyword("");
+    }
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
+  }, []);
+
+  function go(next: View) {
+    setKeyword("");
+    goTo(next === "library" ? {} : { view: next });
+    window.scrollTo(0, 0);
+  }
+
+  function find(text: string) {
+    setKeyword(text);
+    if (view !== "library") goTo({ search: "1" });
+    else if (text && !search) goTo({ ...Object.fromEntries(new URLSearchParams(window.location.search)), search: "1", card: "" });
+    else if (!text) adjust({ search: "" });
+    // A place in the words replaces the place picked before. Otherwise 台南的美食 finds nothing while 台北 is picked.
+    // Read from the address, because typing right after picking a place can come before the next render.
+    const place = new URLSearchParams(window.location.search).get("place");
+    if (place && !planSearch(text).places.every((name) => name === place)) adjust({ place: "", kind: "" });
+  }
+
+  const openDraft = useCallback((id: string | null) => {
+    if (id) openOver("draft", id);
+    else closeOver("draft");
+  }, []);
+
+  return (<>
+    <header className="app-header" data-view={view}>
+      <Brand />
+      <label className="search">
+        <Icon name="search" />
+        <input type="search" aria-label="搜尋收藏" placeholder="搜尋店名、地址、內容" value={keyword} onChange={(event) => find(event.target.value)} />
+      </label>
+      <nav aria-label="工作區" className="workspace-nav">
+        <button className="nav-home" aria-current={view === "library" ? "page" : undefined} onClick={() => go("library")}><Icon name="lodging" />今天</button>
+        <button className="nav-add" aria-current={view === "imports" ? "page" : undefined} onClick={() => go("imports")}>
+          <span className="lg:hidden"><Icon name="plus" size={24} /></span><span className="sr-only lg:not-sr-only">加截圖</span></button>
+        <button className="nav-review" aria-current={view === "inbox" ? "page" : undefined} onClick={() => go("inbox")}>
+          <Icon name="inbox" />確認{drafts > 0 && <span className="badge">{drafts}</span>}</button>
+      </nav>
+      <button className="settings-button" aria-label="設定" popoverTarget="settings-menu"><Icon name="settings" /></button>
+      <div id="settings-menu" popover="auto" className="settings-menu">
+        <p className="truncate px-3 py-1 text-xs text-[var(--muted)]">{user.email}</p>
+        <button popoverTarget="settings-menu" popoverTargetAction="hide" onClick={() => go("groups")}>管理分類與集合</button>
+        <button onClick={signOut} disabled={signingOut}>登出</button>
+      </div>
+    </header>
+    {authError && <p role="alert" className="mb-3 text-sm text-red-800">{authError}</p>}
+    <div hidden={view !== "imports"} className="page-narrow">
+      <ImportPanel client={client} userId={user.id} onResults={go} onOpenCard={(id) => goTo({ card: id })} onBatchChanged={refresh} onDraftsChanged={refresh} onReview={(id) => goTo({ view: "inbox", draft: id })} />
+    </div>
+    {view === "inbox" && (
+      <div className="grid gap-4">
+        <ReviewPanel revision={libraryRevision} client={client} draftId={draftId} onReview={openDraft} onConfirm={refresh} />
+        <VerifyPanel client={client} revision={libraryRevision} paused={draftId !== null} onStart={() => openDraft(null)} onChanged={refresh} />
+        <RelatedPanel client={client} onChange={(id) => { openDraft(id ?? null); refresh(); }} />
+        <FailedAnalysis client={client} />
+      </div>
+    )}
+    {(view === "library" || view === "groups") && (
+      <LibraryPanel key={view} client={client} userId={user.id}
+        revision={libraryRevision} groupsOnly={view === "groups"} keyword={keyword} drafts={drafts}
+        onClear={() => find("")} onReview={() => go("inbox")} onImport={() => go("imports")} />
+    )}
+  </>);
 }

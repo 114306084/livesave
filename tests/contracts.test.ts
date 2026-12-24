@@ -27,3 +27,13 @@ it("derives batch status from upload sealing and item states", () => {
   expect(getBatchState(true, ["duplicate", "failed"])).toBe("partial_failure");
   expect(getBatchState(true, ["failed"])).toBe("failed");
 });
+
+it("adds optional Smart Actions data without invalidating existing event or lodging output", () => {
+  for (const [category, keys] of [["event", ["startDateTime", "endDateTime"]], ["lodging", ["officialUrl", "bookingUrl"]]] as const) {
+    const fields = Object.fromEntries(categoryFields[category].map((key) => [key, null]));
+    const base = { title: "測試", summary: "" };
+    expect(isAnalysisOutput({ ...base, extraction: { category, fields } })).toBe(true);
+    expect(isAnalysisOutput({ ...base, extraction: { category, fields: { ...fields, ...Object.fromEntries(keys.map((key) => [key, null])) } } })).toBe(true);
+    expect(isAnalysisOutput({ ...base, extraction: { category, fields: { ...fields, [keys[0]]: 5 } } })).toBe(false);
+  }
+});

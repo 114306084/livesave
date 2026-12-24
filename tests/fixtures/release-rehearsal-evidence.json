@@ -1,0 +1,32 @@
+{
+  "date": "2026-11-27",
+  "main": "e675ca94bb5e2732a606808e4af50b3dfec17e56",
+  "base": "323f47a7dabf3ed0ced8a549fc4127bf24eba4b2",
+  "environment": { "supabaseCli": "3.2.0 native", "postgresMajor": 17, "loopbackOnly": true },
+  "corpus": { "pilot": 8, "mixed": 30, "publicDataAdaptations": 20, "authored": 10 },
+  "controlledBrowser": [
+    { "width": 390, "confirmed": 30, "elapsedMs": 250, "clicks": 4, "dropdowns": 0 },
+    { "width": 1440, "confirmed": 30, "elapsedMs": 217, "clicks": 4, "dropdowns": 0 }
+  ],
+  "timingScope": "review-ready through confirmation response, browser and local services only",
+  "searchRewrite": {
+    "additionalSeedRows": 10000,
+    "lockObserved": "AccessExclusiveLock",
+    "alterElapsedMs": 546.374,
+    "cardsTotalBytesBefore": 18743296,
+    "cardsTotalBytesAfter": 18448384,
+    "generatedWalBytes": 17998536
+  },
+  "restore": {
+    "applicationDumpBytes": 483096,
+    "rolesBackupBytes": 6274,
+    "restoredPrivateObjects": 5,
+    "objectBytes": 530,
+    "verifiedRoles": ["owner", "other-user", "anonymous"],
+    "migrationFileDigests": 11,
+    "legacyApplicationWriteBack": "passed"
+  },
+  "checks": { "lint": "passed", "typecheck": "passed", "build": "passed", "vitestPassed": 72, "playwrightPassed": 9 },
+  "liveGeminiRequests": 0,
+  "humanReviewTiming": null
+}

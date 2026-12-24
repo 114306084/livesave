@@ -6,8 +6,8 @@ import { cookies } from "next/headers";
 import { getBatchState } from "@/contracts/jobs";
 import type { JobErrorCode, JobState } from "@/contracts/jobs";
 import {
-  imageMimeTypes, maxBatchSize, maxImageBytes,
-  type CanonicalAnalysis, type CreateImportResponse, type ImportApiError,
+  imageMimeTypes, isChosenCategory, maxBatchSize, maxImageBytes, uuidPattern,
+  type CanonicalAnalysis, type ChosenCategory, type CreateImportResponse, type ImportApiError,
   type ImportApiErrorCode, type ImportItemProgress, type ImportProgress,
   type SignUploadResponse,
 } from "@/contracts/imports";
@@ -15,7 +15,6 @@ import { verifyScreenshot, type VerifiedScreenshot } from "./screenshot";
 
 const stagingBucket = "screenshot-staging";
 const originalsBucket = "screenshots";
-const uuidPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 const responseStatus = {
   unauthenticated: 401,
@@ -35,6 +34,9 @@ class ImportError extends Error {
 
 type ProgressRow = {
   sealed: boolean;
+  created_at: string;
+  original_filename: string | null;
+  review_reasons: string[] | null;
   item_index: number;
   job_id: string;
   job_state: JobState;
@@ -44,6 +46,9 @@ type ProgressRow = {
   canonical_state: CanonicalAnalysis["state"] | null;
   canonical_error: JobErrorCode | null;
   draft_id: string | null;
+  organization_outcome: CanonicalAnalysis["outcome"];
+  organization_category: CanonicalAnalysis["category"];
+  card_state: "confirmed" | "draft" | null;
 };
 
 type TransitionResponse = { jobId: string; imageId?: string | null } | { error: ImportApiErrorCode };
@@ -59,7 +64,15 @@ type ImportDatabase = {
         Args: { p_user: string; p_count: number };
         Returns: CreateImportResponse;
       };
-      read_import_batch: {
+      create_named_import: {
+        Args: { p_user: string; p_count: number; p_names: string[] };
+        Returns: CreateImportResponse;
+      };
+      create_sorted_import: {
+        Args: { p_user: string; p_count: number; p_names: string[]; p_categories: (ChosenCategory | null)[] };
+        Returns: CreateImportResponse;
+      };
+      read_import_details: {
         Args: { p_user: string; p_batch: string };
         Returns: ProgressRow[];
       };
@@ -166,21 +179,32 @@ async function readObjectBody(request: Request): Promise<Record<string, unknown>
 }
 
 export async function createImport(context: Context, request: Request): Promise<CreateImportResponse> {
-  const { expectedCount } = await readObjectBody(request);
+  const { expectedCount, filenames, categories } = await readObjectBody(request);
   if (typeof expectedCount !== "number" || !Number.isInteger(expectedCount) ||
     expectedCount < 1 || expectedCount > maxBatchSize) {
     throw new ImportError("invalid_request");
   }
 
-  const { data, error } = await context.db.rpc("create_import_batch", {
-    p_user: context.userId, p_count: expectedCount,
-  });
+  const args = { p_user: context.userId, p_count: expectedCount };
+  if (filenames !== undefined && (!Array.isArray(filenames) || filenames.length !== expectedCount ||
+    filenames.some((name) => typeof name !== "string" || !name.trim() || name.length > 255 || /[\u0000-\u001f]/u.test(name)))) {
+    throw new ImportError("invalid_request");
+  }
+  if (categories !== undefined && (!Array.isArray(filenames) || !Array.isArray(categories) ||
+    categories.length !== expectedCount || categories.some((value) => value !== null && !isChosenCategory(value)))) {
+    throw new ImportError("invalid_request");
+  }
+  const { data, error } = Array.isArray(categories)
+    ? await context.db.rpc("create_sorted_import", { ...args, p_names: filenames as string[], p_categories: categories.map((value) => value?.toLowerCase() ?? null) })
+    : Array.isArray(filenames)
+      ? await context.db.rpc("create_named_import", { ...args, p_names: filenames })
+      : await context.db.rpc("create_import_batch", args);
   if (error || !data) throw new ImportError("temporary_failure");
   return data;
 }
 
 export async function readImport(context: Context, batchId: string): Promise<ImportProgress> {
-  const { data, error } = await context.db.rpc("read_import_batch", {
+  const { data, error } = await context.db.rpc("read_import_details", {
     p_user: context.userId, p_batch: checkedBatchId(batchId),
   });
   if (error) throw new ImportError("temporary_failure");
@@ -189,6 +213,7 @@ export async function readImport(context: Context, batchId: string): Promise<Imp
   const items: ImportItemProgress[] = data.map((job) => ({
     index: job.item_index,
     jobId: job.job_id,
+    filename: job.original_filename,
     state: job.job_state,
     errorCode: job.job_error,
     imageId: job.image_id,
@@ -196,11 +221,16 @@ export async function readImport(context: Context, batchId: string): Promise<Imp
       jobId: job.canonical_id,
       state: job.canonical_state,
       errorCode: job.canonical_error,
-      draftId: job.draft_id,
+      cardState: job.card_state,
+      reviewReasons: job.review_reasons ?? [],
+      cardId: job.card_state ? job.draft_id : null,
+      draftId: job.card_state === "draft" ? job.draft_id : null,
+      outcome: job.organization_outcome ?? (job.card_state === "draft" ? "review" : null),
+      category: job.organization_category,
     } : null,
   }));
 
-  return { state: getBatchState(data[0].sealed, items.map(({ state }) => state)), items };
+  return { createdAt: data[0].created_at, state: getBatchState(data[0].sealed, items.map(({ state }) => state)), items };
 }
 
 async function readItem(context: Context, batchId: string, index: number): Promise<ImportItemProgress> {

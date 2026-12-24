@@ -1,0 +1,22 @@
+{
+  "timestamp": "2026-11-24T06:39:40.594Z",
+  "model": "gemini-3.5-flash-lite",
+  "schemaSha256": "354a36649542353fe5426f55519de52b911359912134a56e7adf80762910abe4",
+  "schemaBranches": 7,
+  "stage": "complete",
+  "imageSha256": "01881c06b42c777856b6d88f753c949bcd80f312327024b3b54922aa6125948a",
+  "imageBytes": 480706,
+  "modelMetadataHttp": 200,
+  "attempts": [
+    {
+      "http": 200,
+      "status": "auto_archived"
+    }
+  ],
+  "automatic": true,
+  "anyOfAccepted": true,
+  "schemaAccepted": true,
+  "classificationMatches": true,
+  "fieldMatches": true,
+  "absentFieldIsNull": true
+}

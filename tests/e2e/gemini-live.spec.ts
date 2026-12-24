@@ -1,11 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
 import { analysisOutputJsonSchema, categoryFields, isAnalysisOutput } from "../../src/contracts/analysis";
 import { geminiFreeModel, geminiHttpDiagnostic, geminiModelEndpoint } from "../../src/contracts/gemini";
 import { imageMimeTypes, maxImageBytes } from "../../src/contracts/imports";
+import { importAll } from "./sort-deck";
+import { go, openSetting } from "./navigation";
 
 test.skip(process.env.LIVESAVE_VERIFY_LIVE_GEMINI !== "1", "Requires explicit opt-in and a confirmed unbilled Gemini project");
 
@@ -26,11 +29,11 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel("電子郵件").fill(email);
   await page.getByLabel("密碼").fill(password);
   await page.getByRole("button", { name: "登入", exact: true }).click();
-  await expect(page.getByRole("button", { name: "登出" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "設定" })).toBeVisible();
 }
 
 test("live Gemini image and anyOf schema survive review and sign-in", async ({ page, baseURL }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(360_000);
   const evidence: Record<string, unknown> = {
     timestamp: new Date().toISOString(),
     model: geminiFreeModel,
@@ -98,11 +101,11 @@ test("live Gemini image and anyOf schema survive review and sign-in", async ({ p
     await page.goto("/");
     await signIn(page, email, password);
 
-    const imports = page.getByRole("region", { name: "匯入截圖" });
-    await imports.getByLabel("選擇截圖").setInputFiles({ name: `acceptance.${format}`, mimeType: mime, buffer: input });
+    await go(page, "加截圖");
+    const imports = page.getByRole("region", { name: "加截圖" });
     const [sealed] = await Promise.all([
       page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/seal"), { timeout: 20_000 }),
-      imports.getByRole("button", { name: "匯入 1 張" }).click(),
+      importAll(page, { name: `acceptance.${format}`, mimeType: mime, buffer: input }),
     ]);
     expect(sealed.ok()).toBe(true);
     const { items } = await sealed.json();
@@ -110,18 +113,35 @@ test("live Gemini image and anyOf schema survive review and sign-in", async ({ p
     const jobId: string = items[0].jobId;
 
     evidence.stage = "real_gemini_generation";
-    const worker = await fetch(`${app}/api/worker/analysis`, {
-      method: "POST", headers: { Authorization: `Bearer ${workerSecret}` },
-      redirect: "error", signal: AbortSignal.timeout(75_000),
-    }).catch(() => { throw new Error("Worker request failed"); });
-    const outcome = await worker.json().catch(() => null);
-    evidence.workerHttp = worker.status;
-    evidence.workerStatus = outcome?.status;
-    if (outcome?.failure) {
-      const { httpStatus, reason, code } = outcome.failure;
-      evidence.failure = { httpStatus, reason, code };
+    const attempts: { http: number; status: string | null; failure?: { httpStatus?: number; reason?: string; code?: string } }[] = [];
+    evidence.attempts = attempts;
+    let organized: string | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const worker = await fetch(`${app}/api/worker/analysis`, {
+        method: "POST", headers: { Authorization: `Bearer ${workerSecret}` },
+        redirect: "error", signal: AbortSignal.timeout(75_000),
+      }).catch(() => { throw new Error("Worker request failed"); });
+      const outcome = await worker.json().catch(() => null);
+      const failure = outcome?.failure;
+      attempts.push({
+        http: worker.status, status: outcome?.status ?? null,
+        ...(failure && { failure: { httpStatus: failure.httpStatus, reason: failure.reason, code: failure.code } }),
+      });
+      if (!worker.ok) break;
+      if (["auto_archived", "draft_created"].includes(outcome?.status)) {
+        organized = outcome.status;
+        break;
+      }
+      if (outcome?.status !== "failure_recorded" || attempt === 2) break;
+      const wait = await service.from("analysis_jobs").select("state,next_attempt_at").eq("id", jobId).single();
+      if (wait.error || wait.data?.state !== "retry_wait") break;
+      const pause = Date.parse(wait.data.next_attempt_at) - Date.now() + 1_000;
+      if (!Number.isFinite(pause) || pause > 130_000) break;
+      await delay(Math.max(0, pause));
     }
-    if (!worker.ok || outcome?.status !== "draft_created") throw new Error("Worker did not create a draft");
+    if (!organized) throw new Error("Worker did not create a card");
+    const automatic = organized === "auto_archived";
+    evidence.automatic = automatic;
     evidence.anyOfAccepted = true;
     const job = await service.from("analysis_jobs").select("state,result,image_id").eq("id", jobId).single();
     if (job.error || !job.data || job.data.state !== "succeeded") throw new Error("Could not read the completed analysis");
@@ -137,22 +157,35 @@ test("live Gemini image and anyOf schema survive review and sign-in", async ({ p
     if (expectedNull) expect(evidence.absentFieldIsNull).toBe(true);
 
     evidence.stage = "review_confirm_search_relogin";
-    await imports.getByRole("button", { name: "審核草稿" }).click();
-    const review = page.getByRole("region", { name: "待審草稿" });
-    await expect(review.getByRole("img", { name: "來源截圖 1" })).toBeVisible();
-    const revisedTitle = `驗收修正 ${randomUUID()}`;
-    await review.getByLabel("卡片標題").fill(revisedTitle);
-    await review.getByRole("button", { name: "確認並收藏" }).click();
     const library = page.getByRole("region", { name: "收藏庫" });
-    await library.getByLabel("搜尋收藏").fill(revisedTitle);
+    const revisedTitle = `驗收修正 ${randomUUID()}`;
+    await expect(imports.getByRole("group", { name: "整理結果" })).toBeVisible();
+    if (automatic) {
+      await imports.getByRole("button", { name: "看收藏" }).click();
+      await library.getByRole("button").filter({ has: page.getByText(extraction.title, { exact: true }) }).click();
+      await library.getByRole("button", { name: "編輯", exact: true }).click();
+      await library.getByLabel("卡片標題").fill(revisedTitle);
+      await library.getByRole("button", { name: "儲存卡片" }).click();
+    } else {
+      await imports.getByText("每張的詳細資料").click();
+      await imports.getByRole("button", { name: "核對這張" }).click();
+      const review = page.getByRole("region", { name: "等你確認" });
+      await expect(review.getByRole("img", { name: "來源截圖 1" })).toBeVisible();
+      await review.getByRole("button", { name: "編輯", exact: true }).click();
+      await review.getByLabel("卡片標題").fill(revisedTitle);
+      await review.getByRole("button", { name: "確認並收藏" }).click();
+      await go(page, "今天");
+    }
+    await page.getByLabel("搜尋收藏").fill(revisedTitle);
     await expect(library.getByRole("button", { name: revisedTitle, exact: false })).toBeVisible();
-    await page.getByRole("button", { name: "登出" }).click();
+    await openSetting(page, "登出");
     await signIn(page, email, password);
-    await library.getByLabel("搜尋收藏").fill(revisedTitle);
+    await page.getByLabel("搜尋收藏").fill(revisedTitle);
     await library.getByRole("button", { name: revisedTitle, exact: false }).click();
     await expect(library.getByRole("img", { name: "來源截圖 1" })).toBeVisible();
-    const stored = await service.from("cards").select("state,title").eq("origin_job_id", jobId).single();
+    const stored = await service.from("cards").select("state,title,archive_method").eq("origin_job_id", jobId).single();
     expect(stored.data?.state === "confirmed" && stored.data.title === revisedTitle).toBe(true);
+    expect(stored.data?.archive_method).toBe(automatic ? "automatic" : "manual");
     evidence.stage = "complete";
   } finally {
     await writeFile(testInfo.outputPath("gemini-evidence.json"), JSON.stringify(evidence, null, 2) + "\n", { mode: 0o600 });

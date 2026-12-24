@@ -1,0 +1,67 @@
+{
+  "planned": 7,
+  "results": [
+    {
+      "expected": "food",
+      "actual": "food",
+      "categoryCorrect": true,
+      "fieldCorrect": true,
+      "expectedAbsent": true,
+      "needsReview": true,
+      "elapsedMs": 5734
+    },
+    {
+      "expected": "event",
+      "failure": {
+        "code": "provider_unavailable",
+        "status": 503
+      },
+      "elapsedMs": 2252
+    },
+    {
+      "expected": "lodging",
+      "actual": "lodging",
+      "categoryCorrect": true,
+      "fieldCorrect": true,
+      "expectedAbsent": true,
+      "needsReview": true,
+      "elapsedMs": 7118
+    },
+    {
+      "expected": "travel",
+      "actual": "travel",
+      "categoryCorrect": true,
+      "fieldCorrect": true,
+      "expectedAbsent": true,
+      "needsReview": true,
+      "elapsedMs": 5151
+    },
+    {
+      "expected": "class_notes",
+      "actual": "class_notes",
+      "categoryCorrect": true,
+      "fieldCorrect": true,
+      "expectedAbsent": null,
+      "needsReview": true,
+      "elapsedMs": 4658
+    },
+    {
+      "expected": "shopping",
+      "actual": "shopping",
+      "categoryCorrect": true,
+      "fieldCorrect": true,
+      "expectedAbsent": true,
+      "needsReview": true,
+      "elapsedMs": 2307
+    },
+    {
+      "expected": "other",
+      "actual": "other",
+      "categoryCorrect": true,
+      "fieldCorrect": true,
+      "expectedAbsent": null,
+      "needsReview": true,
+      "elapsedMs": 2420
+    }
+  ]
+}

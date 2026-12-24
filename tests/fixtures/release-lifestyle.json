@@ -1,0 +1,295 @@
+[
+  {
+    "id": "food-01",
+    "category": "food",
+    "label": "美食推薦",
+    "title": "吉祥樓餐廳",
+    "field": "venue",
+    "body": "南投縣 竹山鎮",
+    "source": "https://data.gov.tw/dataset/7779",
+    "record": "Restaurant_376480000A_000075",
+    "case": "same_name"
+  },
+  {
+    "id": "event-01",
+    "category": "event",
+    "label": "活動海報",
+    "title": "2026桃園燈會",
+    "field": "eventName",
+    "body": "2026-02-25 ｜ 桃園市 桃園區",
+    "source": "https://data.gov.tw/dataset/7778",
+    "record": "Event_376430000A_006658",
+    "case": "ambiguous_date"
+  },
+  {
+    "id": "lodging-01",
+    "category": "lodging",
+    "label": "住宿收藏",
+    "title": "晶華酒店",
+    "field": "property",
+    "body": "臺北市 中山區",
+    "source": "https://data.gov.tw/dataset/7780",
+    "record": "Hotel_A15010000H_000590"
+  },
+  {
+    "id": "travel-01",
+    "category": "travel",
+    "label": "旅遊收藏",
+    "title": "日月潭伊達邵碼頭商圈",
+    "field": "place",
+    "body": "南投縣 魚池鄉",
+    "source": "https://data.gov.tw/dataset/7777",
+    "record": "Attraction_376480000A_000382"
+  },
+  {
+    "id": "class_notes-01",
+    "category": "class_notes",
+    "label": "課堂筆記",
+    "field": "topic",
+    "title": "光合作用",
+    "body": "光能轉換｜葉綠體",
+    "source": null
+  },
+  {
+    "id": "shopping-01",
+    "category": "shopping",
+    "label": "想買清單",
+    "field": "product",
+    "title": "摺疊傘",
+    "body": "180 g｜價格待確認",
+    "source": null
+  },
+  {
+    "id": "other-01",
+    "category": "other",
+    "label": "生活備忘",
+    "field": "notes",
+    "title": "平放陰乾",
+    "body": "洗標提醒",
+    "source": null
+  },
+  {
+    "id": "food-02",
+    "category": "food",
+    "label": "美食推薦",
+    "title": "吉祥樓餐廳",
+    "field": "venue",
+    "body": "苗栗縣 三義鄉",
+    "source": "https://data.gov.tw/dataset/7779",
+    "record": "Restaurant_A55000000A_002812",
+    "case": "same_name"
+  },
+  {
+    "id": "event-02",
+    "category": "event",
+    "label": "活動海報",
+    "title": "2026台北國際書展",
+    "field": "eventName",
+    "body": "2026-02-03 ｜ 臺北市 信義區",
+    "source": "https://data.gov.tw/dataset/7778",
+    "record": "Event_A15010000H_081683"
+  },
+  {
+    "id": "lodging-02",
+    "category": "lodging",
+    "label": "住宿收藏",
+    "title": "圓山大飯店",
+    "field": "property",
+    "body": "臺北市 中山區",
+    "source": "https://data.gov.tw/dataset/7780",
+    "record": "Hotel_A15010000H_014078"
+  },
+  {
+    "id": "travel-02",
+    "category": "travel",
+    "label": "旅遊收藏",
+    "title": "國立故宮博物院",
+    "field": "place",
+    "body": "臺北市 士林區",
+    "source": "https://data.gov.tw/dataset/7777",
+    "record": "Attraction_379000000A_000019"
+  },
+  {
+    "id": "class_notes-02",
+    "category": "class_notes",
+    "label": "課堂筆記",
+    "field": "topic",
+    "title": "地震波",
+    "body": "P 波與 S 波比較",
+    "source": null
+  },
+  {
+    "id": "shopping-02",
+    "category": "shopping",
+    "label": "想買清單",
+    "field": "product",
+    "title": "保溫杯",
+    "body": "預算 800 元｜再比價",
+    "source": null
+  },
+  {
+    "id": "other-02",
+    "category": "other",
+    "label": "生活備忘",
+    "field": "notes",
+    "title": "玻璃瓶分開回收",
+    "body": "資源回收小抄",
+    "source": null
+  },
+  {
+    "id": "food-03",
+    "category": "food",
+    "label": "美食推薦",
+    "title": "春水堂-豐樂店",
+    "field": "venue",
+    "body": "臺中市 南屯區",
+    "source": "https://data.gov.tw/dataset/7779",
+    "record": "Restaurant_387000000A_000325"
+  },
+  {
+    "id": "event-03",
+    "category": "event",
+    "label": "活動海報",
+    "title": "2026桃園地景藝術節",
+    "field": "eventName",
+    "body": "2026-07-04 ｜ 桃園市 新屋區",
+    "source": "https://data.gov.tw/dataset/7778",
+    "record": "Event_376430000A_006694"
+  },
+  {
+    "id": "lodging-03",
+    "category": "lodging",
+    "label": "住宿收藏",
+    "title": "高雄福華大飯店",
+    "field": "property",
+    "body": "高雄市 新興區",
+    "source": "https://data.gov.tw/dataset/7780",
+    "record": "Hotel_A15010000H_004977"
+  },
+  {
+    "id": "travel-03",
+    "category": "travel",
+    "label": "旅遊收藏",
+    "title": "艋舺龍山寺",
+    "field": "place",
+    "body": "臺北市 萬華區",
+    "source": "https://data.gov.tw/dataset/7777",
+    "record": "Attraction_379000000A_000068"
+  },
+  {
+    "id": "class_notes-03",
+    "category": "class_notes",
+    "label": "課堂筆記",
+    "field": "topic",
+    "title": "二氧化碳循環",
+    "body": "來源與吸收",
+    "source": null
+  },
+  {
+    "id": "shopping-03",
+    "category": "shopping",
+    "label": "想買清單",
+    "field": "product",
+    "title": "旅行轉接頭",
+    "body": "USB-C｜規格待確認",
+    "source": null
+  },
+  {
+    "id": "other-03",
+    "category": "other",
+    "label": "生活備忘",
+    "field": "notes",
+    "title": "更換濾芯",
+    "body": "下次清潔一起處理",
+    "source": null
+  },
+  {
+    "id": "food-04",
+    "category": "food",
+    "label": "美食推薦",
+    "title": "春水堂-四維店",
+    "field": "venue",
+    "body": "臺中市 西區",
+    "source": "https://data.gov.tw/dataset/7779",
+    "record": "Restaurant_387000000A_000371"
+  },
+  {
+    "id": "event-04",
+    "category": "event",
+    "label": "活動海報",
+    "title": "2026金門馬拉松",
+    "field": "eventName",
+    "body": "2026-01-23 ｜ 金門縣 金城鎮",
+    "source": "https://data.gov.tw/dataset/7778",
+    "record": "Event_371020000A_004139"
+  },
+  {
+    "id": "lodging-04",
+    "category": "lodging",
+    "label": "住宿收藏",
+    "title": "台北寒舍艾美酒店",
+    "field": "property",
+    "body": "臺北市 信義區",
+    "source": "https://data.gov.tw/dataset/7780",
+    "record": "Hotel_A15010000H_020542"
+  },
+  {
+    "id": "travel-04",
+    "category": "travel",
+    "label": "旅遊收藏",
+    "title": "鹿港龍山寺",
+    "field": "place",
+    "body": "彰化縣 鹿港鎮",
+    "source": "https://data.gov.tw/dataset/7777",
+    "record": "Attraction_376470000A_000079"
+  },
+  {
+    "id": "class_notes-04",
+    "category": "class_notes",
+    "label": "課堂筆記",
+    "field": "topic",
+    "title": "比例尺",
+    "body": "圖上距離與實際距離",
+    "source": null
+  },
+  {
+    "id": "food-05",
+    "category": "food",
+    "label": "美食推薦",
+    "title": "度小月擔仔麵",
+    "field": "venue",
+    "body": "臺南市 中西區",
+    "source": "https://data.gov.tw/dataset/7779",
+    "record": "Restaurant_395000000A_002053"
+  },
+  {
+    "id": "event-05",
+    "category": "event",
+    "label": "活動海報",
+    "title": "2026桃園鐵玫瑰音樂節",
+    "field": "eventName",
+    "body": "2026-10-03 ｜ 桃園市 大園區",
+    "source": "https://data.gov.tw/dataset/7778",
+    "record": "Event_376430000A_007044"
+  },
+  {
+    "id": "lodging-05",
+    "category": "lodging",
+    "label": "住宿收藏",
+    "title": "知本老爺大酒店",
+    "field": "property",
+    "body": "臺東縣 卑南鄉",
+    "source": "https://data.gov.tw/dataset/7780",
+    "record": "Hotel_A15010000H_015517"
+  },
+  {
+    "id": "travel-05",
+    "category": "travel",
+    "label": "旅遊收藏",
+    "title": "日月潭自行車道-向山段",
+    "field": "place",
+    "body": "南投縣 魚池鄉",
+    "source": "https://data.gov.tw/dataset/7777",
+    "record": "Attraction_A15010600H_000018"
+  }
+]
