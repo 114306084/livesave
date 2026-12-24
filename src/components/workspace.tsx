@@ -115,7 +115,7 @@ export default function Workspace() {
 function SignedInWorkspace({ client, user, signOut, signingOut, authError }: {
   client: BrowserSupabase; user: User; signOut: () => void; signingOut: boolean; authError: string;
 }) {
-  const { view, search, draft, place } = usePlace();
+  const { view, search, draft } = usePlace();
   const draftId = draft || null;
   const [drafts, setDrafts] = useState(0);
   const [keyword, setKeyword] = useState("");
@@ -152,6 +152,8 @@ function SignedInWorkspace({ client, user, signOut, signingOut, authError }: {
     else if (text && !search) goTo({ ...Object.fromEntries(new URLSearchParams(window.location.search)), search: "1", card: "" });
     else if (!text) adjust({ search: "" });
     // A place in the words replaces the place picked before. Otherwise 台南的美食 finds nothing while 台北 is picked.
+    // Read from the address, because typing right after picking a place can come before the next render.
+    const place = new URLSearchParams(window.location.search).get("place");
     if (place && !planSearch(text).places.every((name) => name === place)) adjust({ place: "", kind: "" });
   }
 
