@@ -1,21 +1,78 @@
 # LiveSave
 
-LiveSave 將舊截圖整理為可審核、搜尋與編輯的收藏卡片。Sprint 0 提供可啟動的 Next.js 骨架、資料庫 Migration、AI 契約及驗證工具。
+把手機截圖整理成可以搜尋、篩選和修改的收藏。國立政治大學資訊管理學系「系統分析與設計」課程專題。
 
-## 開發
+使用者選好截圖後，左滑不要、右滑留下。系統用 Google Gemini 讀取店名、地址、日期、價格等內容，歸入七個類別。沒有疑點的結果直接收藏並標示「未核對」，活動和有疑點的結果先請使用者對照原圖確認。收藏可以用「台南的美食」這類文字搜尋，也能接到地圖或行事曆。
 
-使用 Node.js 24 與 npm。
+試用網址是 https://livesave-sprint4-preview.vercel.app 。目前不開放註冊，需要作者提供的帳號。截圖會送到 Google Gemini 免費方案分析，請勿上傳含個人資料的圖片。
+
+## 主要功能
+
+| 功能 | 說明 |
+| --- | --- |
+| 滑卡匯入 | 一次最多 50 張，只上傳留下的截圖，也可以先指定類別 |
+| 背景分析 | 關掉網頁仍會繼續，暫時失敗會自動重試，每張最多 3 次 |
+| 確認與修正 | 對照原圖核對，所有欄位都能修改 |
+| 搜尋與篩選 | 依關鍵字、類別、縣市和種類尋找 |
+| 接續使用 | 開啟地圖搜尋，或把活動加入行事曆 |
+| 合併相關截圖 | 名稱相同的收藏可以合併，也能還原 |
+
+## 系統架構
+
+```mermaid
+flowchart LR
+  Browser[瀏覽器] -->|匯入| API[Next.js API]
+  Browser -->|搜尋與修改，受 RLS 限制| DB[(PostgreSQL 工作佇列與卡片)]
+  Browser -->|上傳與讀取原圖| Storage[(私人圖片儲存空間)]
+  API --> DB
+  Cron[Supabase Cron 每分鐘] -->|簽章請求| Worker[分析程式]
+  Worker --> DB
+  Worker --> Storage
+  Worker -->|截圖與輸出格式| Gemini[Gemini API]
+```
+
+使用 Next.js 16、React 19、TypeScript、Tailwind CSS 4、Supabase（PostgreSQL 17）和 Vercel。
+
+| 想看的內容 | 程式位置 |
+| --- | --- |
+| 類別、欄位與模型輸出驗證 | `src/contracts/analysis.ts` |
+| 判斷是否需要確認 | `src/contracts/organization.ts` |
+| 地點與種類的搜尋解析 | `src/contracts/browse.ts` |
+| 呼叫 Gemini | `src/server/ai/gemini.ts` |
+| 工作佇列與租約 | `supabase/migrations/20261123000200_job_leases.sql` |
+| 資料表與帳號隔離 | `supabase/migrations/20261123000100_foundation.sql` |
+
+## 測試與限制
+
+自動測試使用預設的模型回應，只驗證系統行為，不代表 AI 的正確率。另以 15 張真實截圖做過小規模評估：關鍵字計分的欄位為 21／24，直接收藏的 11 張中有 2 張含錯誤內容。標準答案尚未經人工核對，評估後也修改過指令，因此不能當成目前版本的正確率。過程與限制見 [QA.md](QA.md)。
+
+本專案使用 AI 程式助理協助開發與測試。
+
+## 在本機執行
+
+需要 Node.js 24、npm、Docker 和 Supabase CLI。
 
 ```sh
 npm ci
+supabase start
+cp .env.example .env.local
 npm run dev
 ```
 
-開啟 http://localhost:3000。執行 lint、typecheck、test 和 build 後，可用 `npx playwright install chromium` 及 `npm run test:e2e` 檢查 production 首頁。
+執行 `npm run dev` 之前，先把 `supabase start` 顯示的網址與金鑰填入 `.env.local`，再開啟 http://localhost:3000 。
 
-需要 Supabase 整合時，使用 Supabase CLI 和 Docker 在本機執行 `supabase start`，再依 CLI 資訊填寫由 `.env.example` 複製的 `.env.local`。遠端 Migration、外部專案設定與正式部署依 TASKS.md 的授權流程進行。分析金鑰與 worker 密鑰只存放伺服器或部署環境。骨架啟動與自動測試無須外部帳號。
+```sh
+npm run lint
+npm run typecheck
+npm test
+npx playwright install chromium
+npm run build
+npm run test:e2e
+```
 
-產品範圍、架構、協作與驗收見 [產品規格](PRODUCT_SPEC.md)、[架構](ARCHITECTURE.md)、[任務](TASKS.md)、[技術決策](DECISIONS.md)、[驗收](QA.md) 與 [代理協作](AGENTS.md)。
+自動測試不需要外部帳號，需要 Supabase 或 Gemini 的測試預設會略過。金鑰只能放在 `.env.local` 或部署環境，不可提交到 Git。
+
+其他文件：[產品規格](PRODUCT_SPEC.md)、[架構](ARCHITECTURE.md)、[技術決策](DECISIONS.md)、[驗收](QA.md)、[任務紀錄](TASKS.md)、[協作方式](AGENTS.md)。
 
 ## 免費分析 worker
 
