@@ -148,6 +148,14 @@ test("corrects a misfiled draft in view, moves to the next one and finds it agai
   await expect(cafeHeading).toHaveCount(0);
   await expect(library.getByRole("button", { name: /看全部/ })).toBeVisible();
 
+  // A place in the search words replaces the place picked before.
+  await library.getByRole("group", { name: "類別篩選" }).getByRole("button", { name: "美食" }).click();
+  await places.getByRole("button", { name: "台北 1" }).click();
+  await page.getByLabel("搜尋收藏").fill("台南的美食");
+  await expect(library.getByText("沒有符合的收藏。")).toBeVisible();
+  await expect(library.getByRole("heading", { name: /台北/ })).toHaveCount(0);
+  await go(page, "今天");
+
   // Cards the AI saved by itself wait in their own list, one at a time.
   const automatic = await db.from("cards").insert(["甲店", "乙店"].map((title, index) => ({
     user_id, category_id: categories.data!.find(({ preset_key }) => preset_key === "food")!.id, state: "confirmed", title,

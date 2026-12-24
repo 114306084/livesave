@@ -2,6 +2,7 @@
 
 import { createBrowserClient } from "@supabase/ssr";
 import { VerifyPanel } from "./verify-panel";
+import { planSearch } from "@/contracts/browse";
 import { adjust, closeOver, goTo, openOver, usePlace, type View } from "./use-place";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -114,7 +115,7 @@ export default function Workspace() {
 function SignedInWorkspace({ client, user, signOut, signingOut, authError }: {
   client: BrowserSupabase; user: User; signOut: () => void; signingOut: boolean; authError: string;
 }) {
-  const { view, search, draft } = usePlace();
+  const { view, search, draft, place } = usePlace();
   const draftId = draft || null;
   const [drafts, setDrafts] = useState(0);
   const [keyword, setKeyword] = useState("");
@@ -150,6 +151,8 @@ function SignedInWorkspace({ client, user, signOut, signingOut, authError }: {
     if (view !== "library") goTo({ search: "1" });
     else if (text && !search) goTo({ ...Object.fromEntries(new URLSearchParams(window.location.search)), search: "1", card: "" });
     else if (!text) adjust({ search: "" });
+    // A place in the words replaces the place picked before. Otherwise 台南的美食 finds nothing while 台北 is picked.
+    if (place && !planSearch(text).places.every((name) => name === place)) adjust({ place: "", kind: "" });
   }
 
   const openDraft = useCallback((id: string | null) => {

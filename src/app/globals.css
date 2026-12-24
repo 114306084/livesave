@@ -77,6 +77,8 @@ body {
 }
 .search:focus-within { outline: 3px solid var(--ink); }
 .search input { flex: 1; min-width: 0; height: 100%; outline: none; font-size: 1rem; }
+/* The whole search box shows the focus ring. */
+.search input:focus-visible { outline: none; }
 .search input::placeholder { color: var(--muted); opacity: 1; }
 .settings-button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 999px; background: #fff; cursor: pointer; }
 .settings-menu {
