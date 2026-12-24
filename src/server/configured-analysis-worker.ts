@@ -15,5 +15,5 @@ export function configuredAnalysisWorker() {
     ? Math.min(3600, Math.max(10, configuredInterval))
     : 10;
   const config = { url: NEXT_PUBLIC_SUPABASE_URL, serviceKey: SUPABASE_SERVICE_ROLE_KEY, minimumInterval };
-  return () => runAnalysisWorker(config, new GeminiFreeProvider(GEMINI_API_KEY));
+  return (cronMinute?: number) => runAnalysisWorker(config, new GeminiFreeProvider(GEMINI_API_KEY), cronMinute);
 }

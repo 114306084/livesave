@@ -9,6 +9,7 @@ const chinese = Noto_Sans_TC({ preload: false, variable: "--font-chinese" });
 export const metadata: Metadata = {
   title: "LiveSave",
   description: "整理與收藏截圖",
+  appleWebApp: { capable: true, title: "LiveSave", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = { themeColor: "#f5ece4", viewportFit: "cover" };

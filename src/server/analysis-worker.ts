@@ -12,6 +12,7 @@ type Claim = {
 export async function runAnalysisWorker(
   config: { url: string; serviceKey: string; minimumInterval: number },
   provider: AnalysisProvider,
+  cronMinute?: number,
 ) {
   const db = createClient(config.url, config.serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -19,6 +20,11 @@ export async function runAnalysisWorker(
       fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(10_000) }),
     },
   });
+  if (cronMinute !== undefined) {
+    const consumed = await db.rpc("consume_analysis_cron_tick", { request_minute: cronMinute });
+    if (consumed.error) throw new Error("Cron replay guard unavailable");
+    if (!consumed.data) return { status: "duplicate_tick" };
+  }
   const claim = await db.rpc("claim_next_analysis", { minimum_interval: config.minimumInterval });
   if (claim.error) throw new Error("Worker claim unavailable");
   const job = (claim.data as Claim[] | null)?.[0];

@@ -45,3 +45,10 @@
 - 「未核對」只在卡片內容中顯示，不在收藏卡片上逐張標示。「確認」頁另有「還沒核對」，把 AI 直接收藏的卡片逐張和截圖並排，彌補錯字較難發現的問題。
 - 目前的畫面、篩選與開啟的卡片記在網址，因此上一頁與重新整理都能用。搜尋文字不寫進網址，避免留在伺服器紀錄，重新整理後要重打。
 - 小圖在瀏覽器找出截圖中像照片的位置來裁切。整張都是文字時，首頁改放標題與摘要。門檻以 31 張調整組截圖決定，商品常是白底，因此不改成文字。
+
+## 手機使用（2026-12-24）
+
+- 手機沿用同一個網站，加到主畫面後以全螢幕開啟，不另做原生 App。沒有做離線功能，因為收藏與原圖都要登入後從伺服器讀取。
+- 背景整理沿用 PR #7 的設計：Supabase Cron 每分鐘檢查佇列，只在有待處理項目時以短效簽章呼叫 worker。Migration 改用較晚的時間戳，讓已套用後續 Migration 的資料庫能照順序更新。Migration 本身不建立排程，也不發出請求，要另外執行 `supabase/operations/enable-worker-cron.sql`。
+- 排程每分鐘最多一張。開著匯入畫面時，讀取進度會順便觸發 worker，較快完成。正式環境預設關閉，以 `ANALYSIS_WHILE_PAGE_OPEN=true` 開啟。兩種觸發共用租約與最短間隔，不會重複分析。
+- 免費方案的限制（2026-12-24 查閱）：Supabase 每帳號 2 個專案、每專案資料庫 500 MB、檔案 1 GB、一週沒有使用會暫停、不含自動備份。Vercel Hobby 的排程每日最多一次，因此排程放在 Supabase。Gemini 免費層的內容可能用於改進產品並由人員檢視，私人截圖應在滑卡時略過。[Supabase 方案](https://supabase.com/pricing) · [Vercel Cron](https://vercel.com/docs/cron-jobs/usage-and-pricing) · [Gemini 條款](https://ai.google.dev/gemini-api/terms)

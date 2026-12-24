@@ -6,6 +6,7 @@ on:
       - 'supabase/**'
       - 'tests/supabase-local.test.ts'
       - 'tests/e2e/supabase-flow.spec.ts'
+      - 'tests/e2e/cron-isolated.spec.ts'
       - 'tests/e2e/batch-review.spec.ts'
       - 'tests/e2e/correct-and-find.spec.ts'
       - 'tests/fixtures/release-lifestyle.*'
@@ -20,6 +21,7 @@ on:
       - 'supabase/**'
       - 'tests/supabase-local.test.ts'
       - 'tests/e2e/supabase-flow.spec.ts'
+      - 'tests/e2e/cron-isolated.spec.ts'
       - 'tests/e2e/batch-review.spec.ts'
       - 'tests/e2e/correct-and-find.spec.ts'
       - 'tests/fixtures/release-lifestyle.*'
@@ -55,6 +57,7 @@ jobs:
         run: |
           supabase status -o env | node --input-type=module -e '
             import { readFileSync } from "node:fs";
+            import { randomBytes } from "node:crypto";
             import { spawnSync } from "node:child_process";
             import { parseEnv } from "node:util";
             const local = parseEnv(readFileSync(0, "utf8"));
@@ -70,13 +73,19 @@ jobs:
             for (const args of [
               ["test", "--", "tests/supabase-local.test.ts"],
               ["run", "build"],
+              ["run", "test:e2e", "--", "tests/e2e/cron-isolated.spec.ts"],
               ["run", "test:e2e", "--", "tests/e2e/supabase-flow.spec.ts"],
               ["run", "test:e2e", "--", "tests/e2e/batch-review.spec.ts"],
               ["run", "test:e2e", "--", "tests/e2e/correct-and-find.spec.ts"],
               ["run", "test:e2e", "--", "tests/e2e/related-supabase.spec.ts"],
               ["run", "test:e2e", "--", "tests/e2e/smart-actions.spec.ts"],
             ]) {
-              const result = spawnSync("npm", args, { stdio: "inherit", env });
+              const cron = args.at(-1) === "tests/e2e/cron-isolated.spec.ts" ? {
+                LIVESAVE_VERIFY_LOCAL_CRON: "1", GEMINI_FREE_PROJECT_CONFIRMED: "true",
+                GEMINI_API_KEY: "isolated-empty-queue-no-provider-call",
+                WORKER_SECRET: randomBytes(32).toString("hex"), WORKER_CRON_SECRET: randomBytes(32).toString("hex"),
+              } : {};
+              const result = spawnSync("npm", args, { stdio: "inherit", env: { ...env, ...cron } });
               if (result.status !== 0) process.exit(result.status ?? 1);
             }
           '
