@@ -52,3 +52,5 @@
 - 背景整理沿用 PR #7 的設計：Supabase Cron 每分鐘檢查佇列，只在有待處理項目時以短效簽章呼叫 worker。Migration 改用較晚的時間戳，讓已套用後續 Migration 的資料庫能照順序更新。Migration 本身不建立排程，也不發出請求，要另外執行 `supabase/operations/enable-worker-cron.sql`。
 - 排程每分鐘最多一張。開著匯入畫面時，讀取進度會順便觸發 worker，較快完成。正式環境預設關閉，以 `ANALYSIS_WHILE_PAGE_OPEN=true` 開啟。兩種觸發共用租約與最短間隔，不會重複分析。
 - 免費方案的限制（2026-12-24 查閱）：Supabase 每帳號 2 個專案、每專案資料庫 500 MB、檔案 1 GB、一週沒有使用會暫停、不含自動備份。Vercel Hobby 的排程每日最多一次，因此排程放在 Supabase。Gemini 免費層的內容可能用於改進產品並由人員檢視，私人截圖應在滑卡時略過。[Supabase 方案](https://supabase.com/pricing) · [Vercel Cron](https://vercel.com/docs/cron-jobs/usage-and-pricing) · [Gemini 條款](https://ai.google.dev/gemini-api/terms)
+- Vercel 函式固定在雪梨（`syd1`），與 LiveSave 的 Supabase 專案（ap-southeast-2）同區，減少每次查詢的往返時間。
+- 網站沒有註冊畫面，但 Supabase 的公開金鑰仍可呼叫註冊 API。上線前要在 Supabase 關閉新使用者註冊，避免他人使用免費額度。
