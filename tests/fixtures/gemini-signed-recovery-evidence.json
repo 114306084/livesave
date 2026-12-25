@@ -1,0 +1,55 @@
+{
+  "timestamp": "2026-11-23T16:24:24.716Z",
+  "model": "gemini-3.5-flash-lite",
+  "schemaSha256": "354a36649542353fe5426f55519de52b911359912134a56e7adf80762910abe4",
+  "schemaBranches": 7,
+  "stage": "complete",
+  "imageSha256": "01881c06b42c777856b6d88f753c949bcd80f312327024b3b54922aa6125948a",
+  "imageBytes": 480706,
+  "secondImageSha256": "b1480572325c3ed226bc8b978b2aba9c360fa8b69a72102ee295de428fbcc05a",
+  "trigger": "isolated-signed-minute-tick",
+  "batchSize": 2,
+  "modelMetadataHttp": 200,
+  "ticks": [
+    {
+      "http": 200,
+      "status": "draft_created"
+    },
+    {
+      "http": 200,
+      "status": "failure_recorded",
+      "failure": {
+        "httpStatus": 503,
+        "reason": "service_error",
+        "code": "provider_unavailable"
+      }
+    },
+    {
+      "http": 200,
+      "status": "failure_recorded",
+      "failure": {
+        "httpStatus": 503,
+        "reason": "service_error",
+        "code": "provider_unavailable"
+      }
+    },
+    {
+      "http": 200,
+      "status": "idle"
+    },
+    {
+      "http": 200,
+      "status": "idle"
+    },
+    {
+      "http": 200,
+      "status": "draft_created"
+    }
+  ],
+  "draftCount": 2,
+  "anyOfAccepted": true,
+  "schemaAccepted": true,
+  "classificationMatches": true,
+  "fieldMatches": true,
+  "absentFieldIsNull": true
+}
