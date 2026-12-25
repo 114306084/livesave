@@ -1,6 +1,8 @@
 "use client";
 
 import { createBrowserClient } from "@supabase/ssr";
+import Link from "next/link";
+import { Brand } from "./brand";
 import { VerifyPanel } from "./verify-panel";
 import { planSearch } from "@/contracts/browse";
 import { adjust, closeOver, goTo, openOver, usePlace, type View } from "./use-place";
@@ -15,13 +17,8 @@ import { ReviewPanel } from "./review-panel";
 
 export type BrowserSupabase = SupabaseClient;
 
-function Brand() {
-  return (
-    <div className="brand">
-      <span className="brand-mark" aria-hidden="true"><Icon name="heart" size={22} /></span>
-      <h1>LiveSave</h1>
-    </div>
-  );
+function DemoLink() {
+  return <p className="mt-4 text-sm"><Link className="font-bold underline" href="/demo">不用登入，先看示範</Link></p>;
 }
 
 export default function Workspace() {
@@ -80,7 +77,7 @@ export default function Workspace() {
   }
 
   if (!url || !key) {
-    return <><Brand /><p className="text-[var(--muted)]">請設定 Supabase URL 與公開金鑰以啟用登入。</p></>;
+    return <><Brand /><p className="text-[var(--muted)]">請設定 Supabase URL 與公開金鑰以啟用登入。</p><DemoLink /></>;
   }
 
   if (!ready || !client) return <><Brand /><p role="status">正在確認登入狀態…</p></>;
@@ -103,6 +100,7 @@ export default function Workspace() {
           </button>
         </form>
         {authError && <p role="alert" className="mt-4 text-sm text-red-800">{authError}</p>}
+        <DemoLink />
       </section></>
     );
   }

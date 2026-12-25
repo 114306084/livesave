@@ -4,7 +4,13 @@
 
 使用者選好截圖後，左滑不要、右滑留下。系統用 Google Gemini 讀取店名、地址、日期、價格等內容，歸入七個類別。沒有疑點的結果直接收藏並標示「未核對」，活動和有疑點的結果先請使用者對照原圖確認。收藏可以用「台南的美食」這類文字搜尋，也能接到地圖或行事曆。
 
-試用網址是 https://livesave-sprint4-preview.vercel.app 。目前不開放註冊，需要作者提供的帳號。截圖會送到 Google Gemini 免費方案分析，請勿上傳含個人資料的圖片。
+![LiveSave 首頁，依類別整理截圖並顯示最近的截止日](docs/images/home.png)
+
+## 試用
+
+網站是 https://livesave-sprint4-preview.vercel.app 。登入頁的「不用登入，先看示範」（`/demo`）用虛構資料展示收藏庫、搜尋、編輯和確認流程，修改只留在該分頁。
+
+匯入截圖與 AI 分析需要作者提供的帳號，目前不開放註冊。截圖會送到 Google Gemini 免費方案分析，請勿上傳含個人資料的圖片。
 
 ## 主要功能
 
@@ -16,6 +22,8 @@
 | 搜尋與篩選 | 依關鍵字、類別、縣市和種類尋找 |
 | 接續使用 | 開啟地圖搜尋，或把活動加入行事曆 |
 | 合併相關截圖 | 名稱相同的收藏可以合併，也能還原 |
+
+![搜尋「台南的美食」，依地點和種類篩選並開啟一張收藏](docs/images/search.png)
 
 ## 系統架構
 
@@ -38,6 +46,7 @@ flowchart LR
 | 類別、欄位與模型輸出驗證 | `src/contracts/analysis.ts` |
 | 判斷是否需要確認 | `src/contracts/organization.ts` |
 | 地點與種類的搜尋解析 | `src/contracts/browse.ts` |
+| 免登入示範 | `src/demo/` |
 | 呼叫 Gemini | `src/server/ai/gemini.ts` |
 | 工作佇列與租約 | `supabase/migrations/20261123000200_job_leases.sql` |
 | 資料表與帳號隔離 | `supabase/migrations/20261123000100_foundation.sql` |
@@ -59,7 +68,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-執行 `npm run dev` 之前，先把 `supabase start` 顯示的網址與金鑰填入 `.env.local`，再開啟 http://localhost:3000 。
+執行 `npm run dev` 之前，先把 `supabase start` 顯示的網址與金鑰填入 `.env.local`，再開啟 http://localhost:3000 。只看示範不需要 Docker 或金鑰，`npm ci` 後執行 `npm run dev`，開啟 http://localhost:3000/demo 。
 
 ```sh
 npm run lint
